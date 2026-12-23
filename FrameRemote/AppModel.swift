@@ -23,7 +23,7 @@ final class AppModel {
     private(set) var store: FrameStore?
     var tab = AppTab.wall
     /// Each tab keeps where it was.
-    var paths: [AppTab: [Place]] = [:]
+    private(set) var trails: [AppTab: Trail] = [:]
     var sheet: Sheet?
     /// The picture alone, over everything.
     var alone: PieceKey?
@@ -113,13 +113,31 @@ final class AppModel {
 
     // MARK: Going somewhere
 
-    /// In the tab in front.
-    func open(_ place: Place) { paths[tab, default: []].append(place) }
+    func trail(_ tab: AppTab) -> Trail { trails[tab] ?? Trail(beginsWithList: tab != .wall) }
+
+    /// In the tab in front, over everything that is open there.
+    func open(_ place: Place) { change { $0.open(place) } }
+
+    /// In the tab in front, from a list: takes the place of what was chosen in it before. nil: the tab's first page.
+    func choose(_ place: Place, in list: Place?) { change { $0.choose(place, in: list) } }
+
+    /// The tab's stack was changed by iOS: Back, or the swipe.
+    func stack(_ tab: AppTab, is shown: [Place], _ pages: Pages) {
+        var trail = self.trail(tab)
+        trail.stackIs(shown, areTwo: pages.areTwo)
+        trails[tab] = trail
+    }
+
+    private func change(_ step: (inout Trail) -> Void) {
+        var trail = self.trail(tab)
+        step(&trail)
+        trails[tab] = trail
+    }
 
     func goToWall() {
         alone = nil
         sheet = nil
-        paths[.wall] = []
+        trails[.wall] = nil
         tab = .wall
     }
 
@@ -152,7 +170,7 @@ final class AppModel {
         pictures.api = nil
         pictures.can = nil
         pictures.piece = nil
-        paths = [:]
+        trails = [:]
         tab = .wall
         sheet = nil
         alone = nil

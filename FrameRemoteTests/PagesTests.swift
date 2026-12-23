@@ -17,6 +17,14 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(pages(1376, 1032), .beside(600, 600))
     }
 
+    func testAWindowIsMeasuredInWholePoints() {
+        let one = Window(size: CGSize(width: 950.7, height: 669.2), folds: [Fold(frame: CGRect(x: 455.2, y: 0, width: 40.5, height: 669),
+                                                                             isActive: true)])
+        XCTAssertEqual(one.rounded.size, CGSize(width: 951, height: 669))
+        XCTAssertEqual(one.rounded.folds.first?.frame, CGRect(x: 455, y: 0, width: 41, height: 669))
+        XCTAssertEqual(one.rounded.rounded, one.rounded)
+    }
+
     func testLargeLettersNeedMore() {
         XCTAssertEqual(pages(999, 800, large: true), .one)
         XCTAssertEqual(pages(1000, 800, large: true), .beside(500, 500))

@@ -23,7 +23,7 @@ final class AppModelTests: XCTestCase {
         model.open(.storage)
         model.use(kitchen, pin: nil)
         XCTAssertEqual(model.store?.record.id, kitchen.id)
-        XCTAssertEqual(model.paths, [:])
+        XCTAssertEqual(model.trails, [:])
         XCTAssertEqual(try makeModel().store?.record.id, kitchen.id, "The same after the next start")
         model.forget(kitchen.id)
         XCTAssertEqual(model.store?.record.id, hall.id)
@@ -41,6 +41,6 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.tab, .wall)
         XCTAssertNil(model.sheet)
         XCTAssertNil(model.alone)
-        XCTAssertEqual(model.paths[.collection], [.gallery("One")])
+        XCTAssertEqual(model.trail(.collection).steps, [.gallery("One")])
     }
 }

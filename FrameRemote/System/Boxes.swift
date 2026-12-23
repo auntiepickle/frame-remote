@@ -37,7 +37,9 @@ struct Boxes: View {
         }
         .background {
             Color.clear
-                .onGeometryChange(for: Window.self) { Window(size: $0.size, folds: $0.folds) } action: { window = $0 }
+                .onGeometryChange(for: Window.self) { Window(size: $0.size, folds: $0.folds).rounded } action: { new in
+                    if new != window { window = new }
+                }
                 .ignoresSafeArea()
         }
     }
@@ -164,12 +166,16 @@ private struct Numbers: View {
             Text("Column: \(columnEdge.map { $0 == .leading ? "leading" : "trailing" } ?? "none")")
         }
         .font(.caption2)
-        .padding(6)
+        // Always as large, whatever it says: it tells its own place, and must not move by telling it.
+        .frame(width: 230, height: 110, alignment: .topLeading)
+        .clipped()
         .background(.background.opacity(0.85))
         .onGeometryChange(for: String.self) { proxy in
             let bars = proxy.safeAreaInsets, place = proxy.frame(in: .global)
             return "At \(Int(place.minX)), \(Int(place.minY)); bars \(Int(bars.leading)) \(Int(bars.top)) \(Int(bars.trailing)) \(Int(bars.bottom))"
-        } action: { here = $0 }
+        } action: { new in
+            if new != here { here = new }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("boxes.numbers.\(name)")
     }
