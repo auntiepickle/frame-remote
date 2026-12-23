@@ -1,0 +1,353 @@
+name: TestFlight
+
+# Builds the app, signs it and sends it to TestFlight. By hand only, and nothing is signed or sent before the repository's owner
+# has approved it. TESTFLIGHT.md has the steps that come before the first time.
+#
+# Three jobs, because only the middle one needs one of the few machines with Xcode 27, and it is done before the approval is
+# asked for: a waiting approval holds no machine. When signing or sending fails, "Re-run failed jobs" takes the same built app.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to do
+        type: choice
+        options:
+          - upload
+          - only check the secrets
+        default: upload
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash     # with -e and pipefail
+
+jobs:
+  ready:
+    name: Look before building
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read       # for the environment's rules
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Is there an approval, and is it the owner's
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          [[ "$GITHUB_REF" == "refs/heads/$MAIN" ]] || stop "Start this from the branch $MAIN: nothing else goes to TestFlight."
+          # GitHub makes an environment that does not exist by itself, without any approval. So it is looked at first.
+          rules="$(gh api "repos/$GITHUB_REPOSITORY/environments/testflight")" ||
+            stop "GitHub shows no environment called testflight. TESTFLIGHT.md says how to make it."
+          jq -e --arg owner "$OWNER" '
+            [ .protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login ] == [$owner]
+          ' <<< "$rules" > /dev/null ||
+            stop "The environment testflight must have exactly one required reviewer, the owner of this repository."
+          jq -e 'any(.protection_rules[]; .prevent_self_review == true) | not' <<< "$rules" > /dev/null ||
+            stop "Switch off 'Prevent self-review' in the environment testflight, or the owner cannot approve what he starts."
+
+      - name: Can this project be uploaded
+        if: ${{ inputs.what == 'upload' }}
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          # What stands behind a # does not count.
+          if grep -nE '^[^#]*OLD_SDK' project.yml; then
+            stop "project.yml sets OLD_SDK. That is for the quick compile only, and leaves out parts of the app."
+          fi
+          icons="$(git ls-files | grep -E '\.(appiconset|icon)/' || true)"
+          if [[ -z "$icons" ]] || grep -qE '^[^#]*ASSETCATALOG_COMPILER_APPICON_NAME: *""' project.yml; then
+            stop "The app has no icon yet, and Apple takes no app without one. Add it to the asset catalog and name it in project.yml."
+          fi
+
+  archive:
+    name: Build
+    needs: ready
+    if: ${{ inputs.what == 'upload' }}
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      NSUnbufferedIO: "YES"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without a signature
+        run: |
+          # No signature here: it would bring the key to this machine, and it would come before the approval.
+          xcodebuild archive -project FrameRemote.xcodeproj -scheme FrameRemote -destination 'generic/platform=iOS' \
+            -archivePath build/FrameRemote.xcarchive CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+
+      - name: Is it the whole app
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          app=build/FrameRemote.xcarchive/Products/Applications/FrameRemote.app
+          sdk="$(plutil -extract DTSDKName raw "$app/Info.plist")"
+          [[ "$sdk" == iphoneos27.* ]] || stop "The app was built with $sdk and not with iOS 27."
+          # The first look at this was at the text of project.yml. This one is at what came out of it.
+          settings="$(xcodebuild -showBuildSettings -project FrameRemote.xcodeproj -scheme FrameRemote archive)"
+          if grep -q OLD_SDK <<< "$settings"; then stop "The app was built with OLD_SDK, which leaves out parts of it."; fi
+
+      - name: Pack
+        run: |
+          # The entitlements files go along, because an app without a signature does not carry them. tar, because an artifact
+          # by itself forgets which files are programs.
+          mkdir -p build/entitlements
+          find . -path ./build -prune -o -name '*.entitlements' -exec cp {} build/entitlements/ \;
+          tar -czf app-unsigned.tar.gz -C build FrameRemote.xcarchive entitlements
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-unsigned
+          path: app-unsigned.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true         # when the whole run is repeated
+          retention-days: 31      # GitHub lets an approval wait for 30
+
+  testflight:
+    name: Sign and send
+    needs: [ready, archive]
+    if: ${{ !cancelled() && needs.ready.result == 'success' && (needs.archive.result == 'success' || inputs.what != 'upload') }}
+    environment: testflight       # waits for the approval here, before it gets a machine or a secret
+    runs-on: macos-26-intel       # not scarce, and its Xcode 26 can sign and send what Xcode 27 has built
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Each step that needs the key writes it to the folder private_keys, which only this user can read, and removes the folder
+      # at its end, also when it fails. The last step removes it once more.
+      - name: Check the secrets
+        id: key
+        env:
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          for name in ASC_KEY ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [[ -n "${!name}" ]] || stop "The secret $name is missing in the environment testflight."
+          done
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]+$ ]] || stop "ASC_KEY_ID is not a key ID: only capital letters and digits, without spaces."
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]] ||
+            stop "ASC_ISSUER_ID is not an issuer ID: five groups of digits and letters a to f, with a hyphen between them."
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || stop "APPLE_TEAM_ID is not a team ID: ten capital letters and digits."
+
+          umask 077
+          trap 'rm -rf ./private_keys' EXIT
+          mkdir private_keys
+          key="private_keys/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY" > "$key"
+          openssl pkey -in "$key" -noout 2> /dev/null ||
+            stop "ASC_KEY is not a key. It must be the whole text of the .p8 file, with its first and its last line."
+
+          # A question to App Store Connect needs a token that the key has signed. openssl writes a signature in another form
+          # than a token has it.
+          python3 -I - "$key" "$ASC_KEY_ID" "$ASC_ISSUER_ID" > private_keys/header <<'PY'
+          import base64, json, subprocess, sys, time
+          key, key_id, issuer = sys.argv[1:]
+          def packed(data):
+              return base64.urlsafe_b64encode(data).rstrip(b"=")
+          now = int(time.time())
+          head = {"alg": "ES256", "kid": key_id, "typ": "JWT"}
+          body = {"iss": issuer, "iat": now, "exp": now + 300, "aud": "appstoreconnect-v1"}
+          text = b".".join(packed(json.dumps(part).encode()) for part in (head, body))
+          der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=text, stdout=subprocess.PIPE, check=True).stdout
+          r_end = 4 + der[3]
+          numbers = (der[4:r_end], der[r_end + 2:])
+          signature = b"".join(int.from_bytes(n, "big").to_bytes(32, "big") for n in numbers)
+          print("Authorization: Bearer " + (text + b"." + packed(signature)).decode())
+          PY
+          ask() {
+            local code
+            code="$(curl -sS -g -m 60 -H @private_keys/header -o private_keys/answer -w '%{http_code}' \
+              "https://api.appstoreconnect.apple.com/v1/$1")" || stop "App Store Connect cannot be reached. Try again later."
+            case "$code" in
+              200) ;;
+              401) stop "Apple does not know this key. ASC_KEY, ASC_KEY_ID and ASC_ISSUER_ID must be of the same key, and it must not be revoked." ;;
+              403) stop "Apple refuses this key: its role allows too little, or a new agreement waits for the owner in App Store Connect." ;;
+              *) stop "App Store Connect answered with $code. Try again later." ;;
+            esac
+          }
+
+          bundle="$(sed -nE 's/^ *BUNDLE_ID: *([A-Za-z0-9.-]+).*/\1/p' project.yml)"
+          [[ -n "$bundle" ]] || stop "There is no BUNDLE_ID in project.yml."
+          ask "bundleIds?filter[identifier]=$bundle&fields[bundleIds]=identifier,seedId&limit=200"
+          team="$(jq -r --arg id "$bundle" '.data[].attributes | select(.identifier == $id) | .seedId' private_keys/answer)"
+          [[ -n "$team" ]] || stop "The identifier $bundle is not registered at Apple. TESTFLIGHT.md says how."
+          [[ "$team" == "$APPLE_TEAM_ID" ]] || stop "APPLE_TEAM_ID is not the team that the identifier $bundle belongs to."
+          ask "apps?filter[bundleId]=$bundle&fields[apps]=bundleId&limit=200"
+          app="$(jq -r --arg id "$bundle" '.data[] | select(.attributes.bundleId == $id) | .id' private_keys/answer)"
+          [[ -n "$app" ]] || stop "App Store Connect has no app with the identifier $bundle. TESTFLIGHT.md says how to make its record."
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "The secrets fit together, and Apple knows the app. Only the signing itself shows whether the key's role is enough for it."
+
+      - uses: actions/download-artifact@v8
+        if: ${{ inputs.what == 'upload' }}
+        with:
+          name: app-unsigned
+
+      - name: Give it a number and its entitlements
+        if: ${{ inputs.what == 'upload' }}
+        id: number
+        run: |
+          mkdir build
+          tar -xzf app-unsigned.tar.gz -C build
+          # The time, because it rises whatever is repeated, in whatever order. Taken here and not at the build, because
+          # "Re-run failed jobs" comes back only to this job.
+          read -r day time <<< "$(date -u '+%Y%m%d %H%M%S')"
+          number="$day.$((10#$time))"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Build $number"
+
+          # The export signs the app for the App Store, and takes over the entitlements that it finds in the signature that is
+          # there. In an app without a signature it finds none. So each part gets an ad hoc signature first, which needs no
+          # certificate and carries that part's entitlements: from the inside to the outside, because a signature covers what
+          # lies within.
+          python3 -I - "$number" <<'PY'
+          import pathlib, plistlib, subprocess, sys
+          number = sys.argv[1]
+          archive = pathlib.Path("build/FrameRemote.xcarchive")
+          app = archive / "Products/Applications/FrameRemote.app"
+
+          def stop(why):
+              print("::error::" + why)
+              sys.exit(1)
+
+          def change(path, edit):
+              data = path.read_bytes()
+              plist = plistlib.loads(data)
+              edit(plist)
+              binary = data.startswith(b"bplist")
+              path.write_bytes(plistlib.dumps(plist, fmt=plistlib.FMT_BINARY if binary else plistlib.FMT_XML))
+              return plist
+
+          def sign(path, *more):
+              subprocess.run(["codesign", "--force", "--sign", "-", *more, str(path)], check=True)
+
+          parts = sorted(app.glob("PlugIns/*.appex")) + sorted(app.glob("Extensions/*.appex")) + [app]
+          infos = [change(part / "Info.plist", lambda plist: plist.update(CFBundleVersion=number)) for part in parts]
+          change(archive / "Info.plist", lambda plist: plist["ApplicationProperties"].update(CFBundleVersion=number))
+          # BUNDLE_ID is the project's one identifier, which is the app's. An extension has a longer one of its own, but shares the
+          # app's group.
+          bundle_id = infos[-1]["CFBundleIdentifier"]
+
+          for part, info in zip(parts, infos):
+              for library in sorted(part.glob("Frameworks/*")):
+                  sign(library)
+              # A file with another name than its target would be missed, and that must not go unnoticed.
+              name = info["CFBundleExecutable"]
+              source = pathlib.Path("build/entitlements", name + ".entitlements")
+              if not source.is_file():
+                  stop("There is no file %s.entitlements: it must have the name of its target." % name)
+              text = source.read_text()
+              text = text.replace("$(BUNDLE_ID)", bundle_id).replace("$(PRODUCT_BUNDLE_IDENTIFIER)", info["CFBundleIdentifier"])
+              if "$(" in text or "${" in text:
+                  stop("%s.entitlements uses a build setting that this step does not know." % name)
+              source.write_text(text)
+              sign(part, "--entitlements", str(source))
+          PY
+
+      - name: Sign it for the App Store, into a file
+        if: ${{ inputs.what == 'upload' }}
+        env:
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcodebuild -version
+          umask 077
+          trap 'rm -rf ./private_keys' EXIT
+          mkdir private_keys
+          printf '%s\n' "$ASC_KEY" > "private_keys/AuthKey_$ASC_KEY_ID.p8"
+          # Without the last entry Xcode may put a build number of its own in place of ours.
+          cat > private_keys/options.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/FrameRemote.xcarchive -exportPath exported \
+            -exportOptionsPlist private_keys/options.plist -allowProvisioningUpdates \
+            -authenticationKeyPath "$PWD/private_keys/AuthKey_$ASC_KEY_ID.p8" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" || {
+              echo "::error::Apple did not sign the app. If the lines above speak of cloud signing or of permission, the key needs the role Admin."
+              exit 1
+            }
+
+      - name: Look at the signed file
+        if: ${{ inputs.what == 'upload' }}
+        id: file
+        env:
+          NUMBER: ${{ steps.number.outputs.number }}
+        run: |
+          stop() { echo "::error::$*"; exit 1; }
+          files=(exported/*.ipa)
+          [[ ${#files[@]} == 1 && -f "${files[0]}" ]] || stop "The export did not make exactly one app file."
+          ipa="${files[0]}"
+          unzip -q "$ipa" -d build/signed
+          app=build/signed/Payload/FrameRemote.app
+          bundle="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          ci/check-entitlements.sh "$ipa" "group.$bundle"
+          # The check looks at the extensions that are there. It does not notice when one got lost on the way.
+          built="$(find build/FrameRemote.xcarchive/Products/Applications -name '*.appex' | wc -l | tr -d ' ')"
+          signed="$(find "$app/PlugIns" -maxdepth 1 -name '*.appex' 2> /dev/null | wc -l | tr -d ' ')" || true
+          [[ "$signed" == "$built" ]] || stop "The app was built with $built extension(s), but $signed came out of the signing."
+          [[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" == "$NUMBER" ]] || stop "The app lost its build number."
+          {
+            echo "ipa=$ipa"
+            echo "bundle=$bundle"
+            echo "version=$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send this file to TestFlight
+        if: ${{ inputs.what == 'upload' }}
+        env:
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          IPA: ${{ steps.file.outputs.ipa }}
+          APP: ${{ steps.key.outputs.app }}
+          BUNDLE: ${{ steps.file.outputs.bundle }}
+          VERSION: ${{ steps.file.outputs.version }}
+          NUMBER: ${{ steps.number.outputs.number }}
+        run: |
+          umask 077
+          trap 'rm -rf ./private_keys' EXIT
+          mkdir private_keys        # altool looks for the key in a folder with this name
+          printf '%s\n' "$ASC_KEY" > "private_keys/AuthKey_$ASC_KEY_ID.p8"
+          xcrun altool --upload-package "$IPA" --platform ios --apple-id "$APP" --bundle-id "$BUNDLE" \
+            --bundle-version "$NUMBER" --bundle-short-version-string "$VERSION" \
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID"
+          echo "Version $VERSION, build $NUMBER, is with Apple. It appears in TestFlight when Apple has processed it." |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key, whatever happened
+        if: ${{ always() }}
+        run: rm -rf ./private_keys

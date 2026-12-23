@@ -1,0 +1,13 @@
+{
+ "ok": false,
+ "msg": "HEIC photos are not supported. Upload with the photo picker of this page (iPhone converts to JPEG), or set Settings > Camera > Formats > Most Compatible.",
+ "saved": [],
+ "failed": [
+  {
+   "file": "photo.heic",
+   "error": "HEIC photos are not supported. Upload with the photo picker of this page (iPhone converts to JPEG), or set Settings > Camera > Formats > Most Compatible."
+  }
+ ],
+ "album": "Garden",
+ "needsConfirm": []
+}

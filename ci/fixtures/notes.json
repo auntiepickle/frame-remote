@@ -1,0 +1,82 @@
+{
+ "styles": [
+  {
+   "id": "led",
+   "name": "LED letters",
+   "desc": "The frame's own LED letters over the art.",
+   "ink": "#ffffff"
+  },
+  {
+   "id": "typewriter",
+   "name": "Typewriter",
+   "desc": "A typed sheet of paper with a date line and uneven ink.",
+   "ink": "#2b2622"
+  },
+  {
+   "id": "marquee",
+   "name": "Ticker",
+   "desc": "An LED ticker board; the words scroll across it.",
+   "ink": "#ffb030"
+  },
+  {
+   "id": "chalkboard",
+   "name": "Chalkboard",
+   "desc": "Chalk capitals on a green slate in a wooden frame.",
+   "ink": "#f2efe4"
+  },
+  {
+   "id": "neon",
+   "name": "Neon sign",
+   "desc": "Glowing neon tubes on a dark brick wall.",
+   "ink": "#ff4fa3"
+  },
+  {
+   "id": "postit",
+   "name": "Post-it",
+   "desc": "A yellow note stuck askew on the wall, in ballpoint.",
+   "ink": "#1d3a8a"
+  },
+  {
+   "id": "headline",
+   "name": "Headline",
+   "desc": "The front page: the note as the newspaper's headline.",
+   "ink": "#151310"
+  }
+ ],
+ "effects": [
+  {
+   "id": "none",
+   "name": "None",
+   "desc": "The note appears."
+  },
+  {
+   "id": "type",
+   "name": "Typing",
+   "desc": "Typed in, a letter at a time."
+  },
+  {
+   "id": "fade",
+   "name": "Fade",
+   "desc": "Fades in."
+  },
+  {
+   "id": "slide",
+   "name": "Slide",
+   "desc": "Slides in from the right."
+  },
+  {
+   "id": "blink",
+   "name": "Blink",
+   "desc": "One word blinks: the word in *asterisks*, else the last one."
+  },
+  {
+   "id": "sweep",
+   "name": "Sweep",
+   "desc": "A highlight sweeps across the words every few seconds."
+  }
+ ],
+ "style": "led",
+ "effect": "none",
+ "usage": "POST /notes {style, effect} sets the defaults; POST /pixel text=&style=&effect= for one note; GET /notes/preview.webp?text=&style=&effect=&w=160[&dots=1]",
+ "pages": []
+}

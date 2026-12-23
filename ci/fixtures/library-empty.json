@@ -1,0 +1,42 @@
+{
+ "albums": [],
+ "stats": {
+  "files": 0,
+  "albums": 0,
+  "bytes": 0,
+  "freeBytes": 3100000000,
+  "diskBytes": 5800000000,
+  "root": "library",
+  "favourites": 0,
+  "hidden": 0,
+  "needsConfirm": 0,
+  "rescans": 1,
+  "rescanning": false
+ },
+ "dayParts": [
+  {
+   "id": "morning",
+   "name": "Morning",
+   "from": "06:00",
+   "to": "09:00"
+  },
+  {
+   "id": "day",
+   "name": "Day",
+   "from": "09:00",
+   "to": "18:00"
+  },
+  {
+   "id": "evening",
+   "name": "Evening",
+   "from": "18:00",
+   "to": "22:00"
+  },
+  {
+   "id": "night",
+   "name": "Night",
+   "from": "22:00",
+   "to": "06:00"
+  }
+ ]
+}

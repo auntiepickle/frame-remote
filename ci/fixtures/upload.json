@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "msg": "saved 1 file(s)",
+ "saved": [
+  "local:Garden/photo-20260102-030405-1a2b.jpg"
+ ],
+ "failed": [],
+ "album": "Garden",
+ "needsConfirm": []
+}

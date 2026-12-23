@@ -1,0 +1,62 @@
+name: Quick compile
+
+# Machines with Xcode 27 are scarce, those with an older Xcode are not. This finds most mistakes within minutes: everything but
+# the few parts that need the iOS 27 SDK, which OLD_SDK leaves out (FrameRemote/System/NewSystem.swift). It makes nothing to
+# install. "iOS app" remains the real test and comes after it. By hand only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash     # with -e and pipefail
+
+jobs:
+  compile:
+    name: Compile and run the unit tests
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compile
+        run: |
+          xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
+            -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 -derivedDataPath build \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG OLD_SDK' | xcbeautify --renderer github-actions
+
+      - name: Run the unit tests
+        run: |
+          # Any iPhone with the newest iOS that this machine has.
+          udid="$(xcrun simctl list devices available -j | jq -r '
+            [ .devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+              | (.key | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)")) as $v
+              | .value[] | select(.name | startswith("iPhone"))
+              | {udid, version: [($v.major | tonumber), ($v.minor | tonumber)]} ]
+            | sort_by(.version) | last | .udid // empty')"
+          [[ -n "$udid" ]] || { echo "::error::This machine has no iPhone simulator"; exit 1; }
+          xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
+            -only-testing:FrameRemoteTests -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build \
+            -resultBundlePath build/unit.xcresult | xcbeautify --renderer github-actions
+
+      - name: Upload the results of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-results
+          path: build/unit.xcresult
+          if-no-files-found: ignore

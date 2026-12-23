@@ -1,0 +1,123 @@
+name: iOS app
+
+# Tests the app on simulators against the pretend frame (ci/fakeframe.py) and builds an app file without a signature, for sideloading.
+# All in one job, because machines with Xcode 27 are scarce and each job would wait for its own. The iPhone Duo comes first, and a
+# red test leaves its pictures and stops neither the other phones nor the app file.
+# By hand only: a merge or a push must never take one of the few machines by itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash     # with -e and pipefail: a failing xcodebuild is not hidden by the program that formats its output
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+  NSUnbufferedIO: "YES"
+
+jobs:
+  app:
+    name: Test and pack
+    runs-on: xcode-27
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+
+      - name: Build for the simulators
+        id: build
+        run: |
+          # Signed for this machine only (project.yml). CODE_SIGNING_ALLOWED=NO would take the Keychain away from the app.
+          xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build | xcbeautify --renderer github-actions
+
+      - name: Start the pretend frame
+        run: |
+          nohup python3 ci/fakeframe.py --port 8080 > fakeframe.log 2>&1 &
+          for _ in {1..30}; do
+            curl -fsS -m 2 -o /dev/null http://localhost:8080/health && break
+            sleep 1
+          done
+          curl -fsS -m 5 -o /dev/null http://localhost:8080/state || { cat fakeframe.log; exit 1; }
+
+      - name: Test on iPhone Duo
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ci/test-on.sh "iPhone Duo" iphone-duo
+
+      - name: Upload the pictures of iPhone Duo
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-iphone-duo
+          path: pictures/iphone-duo
+          if-no-files-found: warn
+
+      - name: Build for a real iPhone
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xcodebuild archive -project FrameRemote.xcodeproj -scheme FrameRemote -destination 'generic/platform=iOS' \
+            -archivePath build/FrameRemote.xcarchive CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
+
+      - name: Pack
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir Payload
+          cp -R build/FrameRemote.xcarchive/Products/Applications/FrameRemote.app Payload/
+          zip -q -r -y FrameRemote-unsigned.ipa Payload
+          unzip -l FrameRemote-unsigned.ipa
+
+      - name: Upload the app file
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: FrameRemote-unsigned
+          path: FrameRemote-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Test on iPhone 17e
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ci/test-on.sh "iPhone 17e" iphone-17e
+
+      - name: Upload the pictures of iPhone 17e
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-iphone-17e
+          path: pictures/iphone-17e
+          if-no-files-found: warn
+
+      - name: Test on iPhone 18 Pro Max
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ci/test-on.sh "iPhone 18 Pro Max" iphone-18-pro-max
+
+      - name: Upload the pictures of iPhone 18 Pro Max
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pictures-iphone-18-pro-max
+          path: pictures/iphone-18-pro-max
+          if-no-files-found: warn
+
+      - name: Upload the full results of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results
+          path: |
+            build/*.xcresult
+            fakeframe.log
+          if-no-files-found: ignore

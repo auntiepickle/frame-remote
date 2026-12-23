@@ -1,0 +1,278 @@
+{
+ "libraryDir": "library",
+ "cacheDir": "cache",
+ "playlist": [
+  "Quiet shores",
+  "Night skies",
+  "Slow water",
+  "Games after dinner"
+ ],
+ "playlists": {
+  "Slow water": {
+   "include": [
+    "local:Scenes/window_rain.py#*",
+    "local:Scenes/paper_waves.py#*",
+    "local:Scenes/koi_pond.py#*",
+    "local:Scenes/lantern_river.py#*"
+   ],
+   "exclude": [],
+   "intervalMinutes": null,
+   "pixelMode": null,
+   "shuffle": true,
+   "builtin": true
+  },
+  "Small worlds": {
+   "include": [
+    "local:Scenes/small_worlds.py#*"
+   ],
+   "exclude": [],
+   "intervalMinutes": null,
+   "pixelMode": true,
+   "shuffle": true,
+   "builtin": true
+  },
+  "Games after dinner": {
+   "include": [
+    "local:Scenes/corner_arcade.py#*",
+    "local:Scenes/marble_run.py#*"
+   ],
+   "exclude": [],
+   "intervalMinutes": null,
+   "pixelMode": null,
+   "shuffle": true,
+   "builtin": true
+  },
+  "Hours": {
+   "include": [
+    "local:Scenes/slow_clock.py#*",
+    "local:Web/weather_board.web.json"
+   ],
+   "exclude": [],
+   "intervalMinutes": null,
+   "pixelMode": null,
+   "shuffle": true,
+   "builtin": true
+  },
+  "Night skies": {
+   "include": [
+    "Night skies"
+   ],
+   "exclude": [],
+   "intervalMinutes": 30,
+   "pixelMode": null,
+   "shuffle": true,
+   "builtin": false,
+   "look": "evening",
+   "share": 20,
+   "atMostEvery": 2,
+   "cover": "local:Night skies/comet.jpg"
+  }
+ },
+ "playlistsInstalled": [
+  "Slow water",
+  "Small worlds",
+  "Games after dinner",
+  "Hours"
+ ],
+ "galleriesMigration": 0,
+ "intervalMinutes": 10,
+ "syncMinutes": 30,
+ "sources": [],
+ "shuffle": {
+  "mode": "shuffle"
+ },
+ "pixel": {
+  "enabled": false,
+  "cols": 54,
+  "rows": 96,
+  "mode": "led",
+  "gap": 0.2,
+  "shape": "round",
+  "glow": 0.25,
+  "bloom": true,
+  "antialias": true,
+  "gamma": 1.0,
+  "contrast": 1.0,
+  "saturation": 1.0,
+  "brightness": 0.0,
+  "background": "#000000",
+  "mask": "none",
+  "maskStrength": 0.5,
+  "matrix": "none",
+  "tint": "none",
+  "palette": "none",
+  "dither": false,
+  "ghost": 0.0,
+  "overrides": {},
+  "videos": "thumbnail",
+  "nativeMax": 256,
+  "look": null,
+  "looks": [],
+  "density": 54
+ },
+ "filter": {
+  "id": "",
+  "last": "led",
+  "adjust": {},
+  "cacheMB": 160
+ },
+ "ambient": {
+  "autoBrightness": true,
+  "darkRaw": 180,
+  "brightRaw": 700,
+  "minBrightness": 15,
+  "maxBrightness": 100,
+  "intervalSeconds": 5,
+  "wakeOnLight": false,
+  "wakeDeltaRaw": 150
+ },
+ "scenes": {
+  "variation": "per_show",
+  "keepSeeds": 3,
+  "dissolveFrames": 6,
+  "timeOfDay": true,
+  "arcadeSkin": "auto"
+ },
+ "transition": {
+  "mode": "auto",
+  "ms": 600
+ },
+ "notes": {
+  "style": "led",
+  "effect": "none"
+ },
+ "display": {
+  "renderWidth": 1920,
+  "renderHeight": 1080,
+  "doubleBuffer": true,
+  "photosFullRes": true,
+  "photoFit": "auto",
+  "photoSurround": "picture",
+  "livingPhotos": true,
+  "device": "none"
+ },
+ "web": {
+  "ports": [
+   8080
+  ],
+  "port": 8080,
+  "bind": "127.0.0.1",
+  "extraHosts": [
+   "frame.example"
+  ],
+  "playlistBackendId": "local",
+  "renderer": "auto",
+  "remoteRenderer": "",
+  "renderTimeout": 60.0,
+  "pinSet": false,
+  "pin": ""
+ },
+ "quietHours": [
+  "23:00-07:00"
+ ],
+ "schedule": [
+  {
+   "id": "morning",
+   "name": "Morning",
+   "from": "06:00",
+   "to": "09:00",
+   "playlist": "Hours",
+   "pixelMode": null,
+   "displayMode": "",
+   "screen": "",
+   "enabled": false
+  },
+  {
+   "id": "day",
+   "name": "Day",
+   "from": "09:00",
+   "to": "18:00",
+   "playlist": "Quiet shores",
+   "pixelMode": null,
+   "displayMode": "",
+   "screen": "",
+   "enabled": false
+  },
+  {
+   "id": "evening",
+   "name": "Evening",
+   "from": "18:00",
+   "to": "22:00",
+   "playlist": "Night skies",
+   "pixelMode": null,
+   "displayMode": "",
+   "screen": "",
+   "enabled": false
+  },
+  {
+   "id": "night",
+   "name": "Night",
+   "from": "22:00",
+   "to": "06:00",
+   "playlist": "",
+   "pixelMode": null,
+   "displayMode": "",
+   "screen": "off",
+   "enabled": false
+  }
+ ],
+ "moments": [],
+ "calendar": {
+  "keep": [],
+  "edits": {},
+  "skip": []
+ },
+ "calendars": [],
+ "timezone": "",
+ "tz": "",
+ "name": "Hall",
+ "setup": {
+  "done": true,
+  "postponed": false,
+  "steps": {},
+  "finishedAt": ""
+ },
+ "prebuildScenes": true,
+ "update": {
+  "check": true
+ },
+ "sourceTypes": [],
+ "orders": [
+  {
+   "id": "shuffle",
+   "name": "Shuffle",
+   "help": "Every piece once a round, in a new order each round. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "weighted",
+   "name": "New and favourites first",
+   "help": "Like Shuffle, but new pieces, rarely shown ones and your favourites come up sooner. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "mix",
+   "name": "Mix folders",
+   "help": "Takes turns between folders and integrations, so one big folder does not drown the rest. Inside a folder, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "off",
+   "name": "In order",
+   "help": "Folder by folder, the same every round. More of this (♡) and Less of this do not change it.",
+   "gallery": true
+  },
+  {
+   "id": "shares",
+   "name": "By share",
+   "help": "Takes turns between the galleries that hang, each by its share of the time. Inside a gallery, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": false
+  }
+ ],
+ "arcadeSkins": [
+  {
+   "id": "auto",
+   "name": "Automatic (by the game's system)"
+  }
+ ]
+}

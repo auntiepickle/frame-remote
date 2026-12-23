@@ -1,0 +1,438 @@
+{
+ "device": {
+  "manufacturer": "Electric Objects",
+  "model": "EO2",
+  "android": "linux-chroot",
+  "platform": "EO2/linux"
+ },
+ "capabilities": {
+  "lightSensor": true,
+  "screenBrightness": true,
+  "brightnessButton": true,
+  "powerButton": true,
+  "panelBacklight": true,
+  "panelEnabled": true,
+  "pixel": true,
+  "screenToggleKeyCode": -1
+ },
+ "pixel": {
+  "active": false,
+  "mode": {
+   "enabled": false,
+   "cols": 54,
+   "rows": 96,
+   "mode": "led",
+   "gap": 0.2,
+   "shape": "round",
+   "glow": 0.25,
+   "bloom": true,
+   "antialias": true,
+   "gamma": 1.0,
+   "contrast": 1.0,
+   "saturation": 1.0,
+   "brightness": 0.0,
+   "background": "#000000",
+   "mask": "none",
+   "maskStrength": 0.5,
+   "matrix": "none",
+   "tint": "none",
+   "palette": "none",
+   "dither": false,
+   "ghost": 0.0,
+   "overrides": {},
+   "videos": "thumbnail",
+   "nativeMax": 256,
+   "look": null,
+   "looks": [],
+   "density": 54
+  },
+  "look": null,
+  "density": 54,
+  "densityChoices": [
+   27,
+   36,
+   45,
+   54,
+   72,
+   90,
+   108
+  ],
+  "notes": {
+   "style": "led",
+   "effect": "none"
+  },
+  "temporary": false,
+  "filter": {
+   "id": "original",
+   "name": "Original",
+   "family": "original",
+   "scope": "wall",
+   "kind": "photo",
+   "applies": "full",
+   "parts": [],
+   "short": "",
+   "note": ""
+  },
+  "render": {
+   "frames": 900,
+   "expectedMs": 33,
+   "meanIntervalMs": 33,
+   "maxIntervalMs": 35,
+   "lateFrames": 0,
+   "meanCompositeMs": 7,
+   "maxCompositeMs": 9,
+   "fps": 30.0,
+   "backend": "native",
+   "gcSettleMs": null,
+   "timing": {
+    "kind": null
+   }
+  },
+  "usage": "POST /pixel with JSON {rows|hex|rgb|text, dwell, style, effect, ...}, an image, raw RGB bytes, or text=...; DELETE /pixel or /pixel/clear to resume rotation"
+ },
+ "ambient": {
+  "available": true,
+  "raw": 420,
+  "smoothed": 418,
+  "panelBrightness": 75,
+  "appliedBrightness": 75,
+  "settings": {
+   "autoBrightness": true,
+   "darkRaw": 180,
+   "brightRaw": 700,
+   "minBrightness": 15,
+   "maxBrightness": 100,
+   "intervalSeconds": 5,
+   "wakeOnLight": false,
+   "wakeDeltaRaw": 150
+  }
+ },
+ "app": {
+  "version": "1.4.0",
+  "debug": false,
+  "tsPlayer": false,
+  "webPort": 39589,
+  "webPorts": [
+   39589
+  ],
+  "trustedNetwork": true,
+  "uptimeSeconds": 0,
+  "lastError": "",
+  "pinSet": false,
+  "name": "",
+  "setupPending": false,
+  "needsConfirm": 1
+ },
+ "clock": {
+  "set": true,
+  "source": "ntp",
+  "time": "2026-12-23T22:56:44Z",
+  "floor": "2026-01-01T00:00:00Z"
+ },
+ "buttons": {
+  "available": true
+ },
+ "config": {
+  "backends": [
+   {
+    "id": "local",
+    "type": "local",
+    "enabled": true,
+    "albums": [
+     "Quiet shores",
+     "Night skies",
+     "Slow water",
+     "Games after dinner"
+    ],
+    "valid": true,
+    "host": "library"
+   }
+  ],
+  "host": "",
+  "intervalMinutes": 10,
+  "quietHours": [],
+  "timezone": "",
+  "pixel": {
+   "enabled": false,
+   "cols": 54,
+   "rows": 96,
+   "mode": "led",
+   "gap": 0.2,
+   "shape": "round",
+   "glow": 0.25,
+   "bloom": true,
+   "antialias": true,
+   "gamma": 1.0,
+   "contrast": 1.0,
+   "saturation": 1.0,
+   "brightness": 0.0,
+   "background": "#000000",
+   "mask": "none",
+   "maskStrength": 0.5,
+   "matrix": "none",
+   "tint": "none",
+   "palette": "none",
+   "dither": false,
+   "ghost": 0.0,
+   "overrides": {},
+   "videos": "thumbnail",
+   "nativeMax": 256,
+   "look": null,
+   "looks": [],
+   "density": 54
+  },
+  "filter": {
+   "id": "",
+   "last": "led",
+   "adjust": {},
+   "cacheMB": 160
+  },
+  "ambient": {
+   "autoBrightness": true,
+   "darkRaw": 180,
+   "brightRaw": 700,
+   "minBrightness": 15,
+   "maxBrightness": 100,
+   "intervalSeconds": 5,
+   "wakeOnLight": false,
+   "wakeDeltaRaw": 150
+  },
+  "notes": {
+   "style": "led",
+   "effect": "none"
+  },
+  "mqttHost": ""
+ },
+ "network": {
+  "available": true,
+  "wifi": {}
+ },
+ "media": {
+  "rotationAssets": 15,
+  "screenOn": true,
+  "playlistFallback": false,
+  "whenFallback": null,
+  "resting": 0,
+  "guests": [],
+  "playlist": {
+   "selected": [
+    "Quiet shores",
+    "Night skies",
+    "Slow water",
+    "Games after dinner"
+   ],
+   "playlists": [
+    "Night skies",
+    "Slow water",
+    "Games after dinner"
+   ],
+   "intervalMinutes": 30,
+   "shuffle": true,
+   "shuffleMode": "shuffle",
+   "shuffleGlobal": "shuffle"
+  },
+  "nextRotationInSeconds": 1800,
+  "transition": {
+   "mode": "auto",
+   "ms": 600,
+   "played": 1,
+   "active": null
+  },
+  "building": null,
+  "move": null,
+  "current": {
+   "key": "local:Quiet shores/low-tide.jpg",
+   "type": "image",
+   "backendId": "local",
+   "originalFileName": "low-tide.jpg",
+   "album": "Quiet shores",
+   "width": 1080,
+   "height": 1920,
+   "durationMs": 0,
+   "local": true,
+   "title": "Low tide, evening",
+   "medium": "still",
+   "credit": {
+    "title": "Low tide, evening",
+    "credit": "Drawn for the tests",
+    "licence": "CC0-1.0",
+    "link": "https://example.org/pictures"
+   },
+   "gallery": "Quiet shores",
+   "favourite": true,
+   "hidden": false,
+   "look": null,
+   "less": false,
+   "suitsNow": true,
+   "mtime": 1767225600,
+   "filter": {
+    "id": "original",
+    "name": "Original",
+    "family": "original",
+    "scope": "wall",
+    "kind": "photo",
+    "applies": "full",
+    "parts": [],
+    "short": "",
+    "note": ""
+   }
+  },
+  "upNext": {
+   "key": "local:Scenes/marble_run.py#marble_run",
+   "title": "Marble run",
+   "type": "scene",
+   "thumb": "/thumb?key=local%3AScenes%2Fmarble_run.py%23marble_run&t=1767319200",
+   "galleryName": "Games after dinner",
+   "source": "rotation",
+   "medium": "live"
+  },
+  "history": {
+   "back": 0,
+   "forward": 0
+  },
+  "notice": {
+   "kind": "message",
+   "id": "message-1",
+   "remainingSeconds": -1
+  },
+  "scene": "Low tide, evening"
+ },
+ "library": {
+  "files": 30,
+  "albums": 7,
+  "bytes": 6682878,
+  "freeBytes": 3100000000,
+  "diskBytes": 5800000000,
+  "root": "library",
+  "favourites": 1,
+  "hidden": 1,
+  "needsConfirm": 1,
+  "rescans": 1,
+  "rescanning": false
+ },
+ "web": {
+  "renderer": "auto",
+  "active": "local",
+  "available": true,
+  "reason": "",
+  "renders": 1,
+  "errors": 0,
+  "lastError": "",
+  "queue": 0,
+  "rendering": null
+ },
+ "sources": [],
+ "update": {
+  "state": "up-to-date",
+  "available": false,
+  "version": null,
+  "installed": "1.4.0",
+  "checkedAt": 1798066604
+ },
+ "telemetry": {
+  "fps": 30.0,
+  "web": {
+   "connections": {
+    "active": 1,
+    "peak": 2,
+    "refused": 0,
+    "limit": 48
+   },
+   "heavy": {
+    "waiting": 0,
+    "served": 0,
+    "refused": 0
+   },
+   "sends": {
+    "slow": [],
+    "slowCount": 0,
+    "cut": 0,
+    "active": 0
+   }
+  },
+  "stalls": {
+   "count": 0,
+   "longestMs": 0,
+   "last": null,
+   "now": null
+  }
+ },
+ "world": {
+  "time": "14:56",
+  "date": "WED 23 DEC",
+  "tz": "UTC",
+  "timeSynced": true,
+  "location": null,
+  "phase": "day",
+  "sunrise": "06:30",
+  "sunset": "18:30",
+  "sunEstimated": true,
+  "moon": "full",
+  "weather": {
+   "available": false,
+   "stale": false,
+   "condition": null,
+   "text": null,
+   "temp": null,
+   "hi": null,
+   "lo": null,
+   "unit": "C",
+   "ageSeconds": null,
+   "error": "no location set"
+  },
+  "light": null,
+  "vars": {},
+  "status": {
+   "enabled": true,
+   "lastFetch": null,
+   "failures": 0,
+   "error": null
+  }
+ },
+ "moments": {
+  "next": null,
+  "active": null
+ },
+ "when": {
+  "clockSet": true,
+  "part": {
+   "id": "day",
+   "name": "Day",
+   "until": "18:00"
+  },
+  "season": "winter",
+  "weekday": 2,
+  "fallback": null,
+  "resting": 0,
+  "occasions": []
+ },
+ "nowPlaying": {
+  "enabled": false,
+  "mode": "takeover",
+  "track": null,
+  "takeover": {
+   "showing": false,
+   "suppressed": false,
+   "count": 0,
+   "lastEnd": null
+  }
+ },
+ "progress": {
+  "busy": false,
+  "items": [],
+  "done": []
+ },
+ "memory": {
+  "rssMB": 190.0,
+  "availableMB": 500.0,
+  "totalMB": 1000.0,
+  "estimated": false
+ },
+ "emu": {
+  "bad": 0,
+  "still": 0,
+  "saves": 0,
+  "battery": 0
+ },
+ "ui": "fakeframe"
+}

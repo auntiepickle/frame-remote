@@ -1,0 +1,13 @@
+# XcodeGen makes the project from project.yml
+*.xcodeproj/
+
+# what a build and the tests leave
+build/
+exported/
+/pictures/
+Payload/
+*.ipa
+*.log
+__pycache__/
+*.pyc
+.DS_Store

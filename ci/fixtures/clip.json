@@ -1,0 +1,13 @@
+{
+ "key": "local:Scenes/paper_waves.py#paper_waves",
+ "moves": true,
+ "clip": {
+  "url": "/clip.webp?key=local%3AScenes%2Fpaper_waves.py%23paper_waves&v=da50361341430497",
+  "ms": 2400,
+  "loops": 4,
+  "bytes": 35732,
+  "pixel": false,
+  "box": null,
+  "mask": null
+ }
+}

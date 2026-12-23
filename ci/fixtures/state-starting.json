@@ -1,0 +1,108 @@
+{
+ "device": {
+  "manufacturer": "Electric Objects",
+  "model": "EO2",
+  "android": "linux-chroot",
+  "platform": "EO2/linux"
+ },
+ "capabilities": {
+  "lightSensor": false,
+  "screenBrightness": true,
+  "brightnessButton": false,
+  "powerButton": false,
+  "panelBacklight": false,
+  "panelEnabled": true,
+  "pixel": true,
+  "screenToggleKeyCode": -1
+ },
+ "pixel": {
+  "active": false,
+  "mode": {},
+  "look": null,
+  "filter": null,
+  "render": {}
+ },
+ "ambient": {
+  "available": false,
+  "raw": -1,
+  "smoothed": -1,
+  "panelBrightness": -1,
+  "appliedBrightness": -1
+ },
+ "app": {
+  "version": "1.4.0",
+  "debug": false,
+  "tsPlayer": false,
+  "webPort": 39589,
+  "webPorts": [
+   39589
+  ],
+  "trustedNetwork": true,
+  "uptimeSeconds": 0,
+  "lastError": "",
+  "pinSet": false,
+  "name": "",
+  "setupPending": false,
+  "needsConfirm": 0,
+  "starting": true,
+  "phase": "installing the bundled scenes"
+ },
+ "clock": {
+  "set": true,
+  "source": "ntp",
+  "time": "2026-12-23T22:56:44Z",
+  "floor": "2026-01-01T00:00:00Z"
+ },
+ "buttons": {
+  "available": false
+ },
+ "config": {},
+ "network": {
+  "available": true,
+  "wifi": {}
+ },
+ "media": {
+  "rotationAssets": 0,
+  "screenOn": true,
+  "playlistFallback": false,
+  "nextRotationInSeconds": -1,
+  "building": null,
+  "upNext": null,
+  "history": {
+   "back": 0,
+   "forward": 0
+  },
+  "starting": true
+ },
+ "library": {},
+ "web": {},
+ "sources": [],
+ "update": {
+  "state": "n/a"
+ },
+ "telemetry": {
+  "fps": 0.0
+ },
+ "world": {},
+ "moments": null,
+ "nowPlaying": null,
+ "progress": {
+  "busy": true,
+  "items": [
+   {
+    "id": "start",
+    "what": "restart",
+    "label": "Starting",
+    "name": "installing the bundled scenes",
+    "since": 1798066604,
+    "seconds": 0,
+    "progress": null,
+    "estimateSeconds": null,
+    "remainingSeconds": null
+   }
+  ],
+  "done": []
+ },
+ "memory": null,
+ "ui": "fakeframe"
+}

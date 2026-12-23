@@ -1,0 +1,541 @@
+{
+ "albums": [
+  {
+   "name": "High country",
+   "files": [
+    {
+     "key": "local:High country/blue-ridges.jpg",
+     "name": "blue-ridges.jpg",
+     "type": "image",
+     "size": 243352,
+     "mtime": 1767254400,
+     "error": null,
+     "title": "Blue ridges, morning mist",
+     "credit": {
+      "date": "2024",
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "alive": true,
+     "caps": [
+      "alive"
+     ]
+    },
+    {
+     "key": "local:High country/red-canyon.jpg",
+     "name": "red-canyon.jpg",
+     "type": "image",
+     "size": 251271,
+     "mtime": 1767258000,
+     "error": null,
+     "title": "Red canyon",
+     "credit": {
+      "date": "2024",
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:High country/orchard.jpg",
+     "name": "orchard.jpg",
+     "type": "image",
+     "size": 259190,
+     "mtime": 1767261600,
+     "error": null,
+     "title": "The orchard in October",
+     "credit": {
+      "date": "2024",
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "less": true
+    },
+    {
+     "key": "local:High country/snow-line.jpg",
+     "name": "snow-line.jpg",
+     "type": "image",
+     "size": 267109,
+     "mtime": 1767265200,
+     "error": null,
+     "title": "Snow line",
+     "credit": {
+      "artist": "Katsushika Hokusai",
+      "date": "about 1831",
+      "credit": "A stand-in, not the painting",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/stand-ins"
+     }
+    },
+    {
+     "key": "local:High country/foggy-field.jpg",
+     "name": "foggy-field.jpg",
+     "type": "image",
+     "size": 275028,
+     "mtime": 1767268800,
+     "error": null,
+     "title": "Foggy field",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "hidden": true
+    }
+   ]
+  },
+  {
+   "name": "Night skies",
+   "files": [
+    {
+     "key": "local:Night skies/two-moons.jpg",
+     "name": "two-moons.jpg",
+     "type": "image",
+     "size": 211676,
+     "mtime": 1767240000,
+     "error": null,
+     "title": "Two moons over the lake",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:Night skies/comet.jpg",
+     "name": "comet.jpg",
+     "type": "image",
+     "size": 219595,
+     "mtime": 1767243600,
+     "error": null,
+     "title": "Comet above the pines",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "whenBuiltin": {
+      "parts": [
+       "evening",
+       "night"
+      ]
+     },
+     "when": {},
+     "whenSource": "piece"
+    },
+    {
+     "key": "local:Night skies/northern-lights.mp4",
+     "name": "northern-lights.mp4",
+     "type": "video",
+     "size": 227514,
+     "mtime": 1767247200,
+     "error": null,
+     "title": "Northern lights, first night",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "medium": "moving",
+     "caps": [
+      "loops"
+     ]
+    },
+    {
+     "key": "local:Night skies/star-trails.jpg",
+     "name": "star-trails.jpg",
+     "type": "image",
+     "size": 235433,
+     "mtime": 1767250800,
+     "error": null,
+     "title": "Star trails"
+    }
+   ]
+  },
+  {
+   "name": "Quiet shores",
+   "files": [
+    {
+     "key": "local:Quiet shores/low-tide.jpg",
+     "name": "low-tide.jpg",
+     "type": "image",
+     "size": 180000,
+     "mtime": 1767225600,
+     "error": null,
+     "title": "Low tide, evening",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     },
+     "favourite": true
+    },
+    {
+     "key": "local:Quiet shores/harbour.jpg",
+     "name": "harbour.jpg",
+     "type": "image",
+     "size": 187919,
+     "mtime": 1767229200,
+     "error": null,
+     "title": "The harbour before rain",
+     "credit": {
+      "artist": "J. M. W. Turner",
+      "date": "about 1840",
+      "credit": "A stand-in, not the painting",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/stand-ins"
+     }
+    },
+    {
+     "key": "local:Quiet shores/lighthouse.jpg",
+     "name": "lighthouse.jpg",
+     "type": "image",
+     "size": 195838,
+     "mtime": 1767232800,
+     "error": null,
+     "title": "The long road to the lighthouse, seen from the dunes on the last warm day of the year",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:Quiet shores/cliffs.jpg",
+     "name": "cliffs.jpg",
+     "type": "image",
+     "size": 203757,
+     "mtime": 1767236400,
+     "error": null,
+     "title": "White cliffs at noon",
+     "credit": {
+      "artist": "Caspar David Friedrich",
+      "date": "1818",
+      "credit": "A stand-in, not the painting",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/stand-ins"
+     }
+    }
+   ]
+  },
+  {
+   "name": "Scenes",
+   "files": [
+    {
+     "key": "local:Scenes/window_rain.py#window_rain",
+     "name": "window_rain.py",
+     "type": "scene",
+     "size": 211676,
+     "mtime": 1767286800,
+     "error": null,
+     "title": "Rain on the window",
+     "medium": "live",
+     "wing": "living",
+     "caps": [
+      "variation",
+      "weather"
+     ]
+    },
+    {
+     "key": "local:Scenes/paper_waves.py#paper_waves",
+     "name": "paper_waves.py",
+     "type": "scene",
+     "size": 219595,
+     "mtime": 1767290400,
+     "error": null,
+     "title": "Paper waves",
+     "medium": "live",
+     "wing": "living",
+     "caps": [
+      "loops",
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/koi_pond.py#koi_pond",
+     "name": "koi_pond.py",
+     "type": "scene",
+     "size": 227514,
+     "mtime": 1767294000,
+     "error": null,
+     "title": "Koi pond, from above",
+     "medium": "live",
+     "wing": "living",
+     "caps": [
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/lantern_river.py#lantern_river",
+     "name": "lantern_river.py",
+     "type": "scene",
+     "size": 235433,
+     "mtime": 1767297600,
+     "error": null,
+     "title": "Lantern river",
+     "medium": "live",
+     "wing": "living",
+     "caps": [
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/small_worlds.py#paper_boats",
+     "name": "small_worlds.py",
+     "type": "scene",
+     "size": 243352,
+     "mtime": 1767301200,
+     "error": null,
+     "title": "Paper boats",
+     "loop": true,
+     "medium": "moving",
+     "wing": "living",
+     "look": "dots",
+     "caps": [
+      "loops",
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/small_worlds.py#snow_globe",
+     "name": "small_worlds.py",
+     "type": "scene",
+     "size": 251271,
+     "mtime": 1767304800,
+     "error": null,
+     "title": "Snow globe",
+     "whenBuiltin": {
+      "dates": [
+       "12-01..02-28"
+      ]
+     },
+     "when": {},
+     "whenSource": "piece",
+     "medium": "live",
+     "wing": "living",
+     "look": "dots",
+     "caps": [
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/koi_pond.py#koi_dots",
+     "name": "koi_pond.py",
+     "type": "scene",
+     "size": 259190,
+     "mtime": 1767308400,
+     "error": null,
+     "title": "Koi pond, in dots",
+     "medium": "live",
+     "wing": "living",
+     "look": "dots",
+     "twinOf": "local:Scenes/koi_pond.py#koi_pond",
+     "caps": [
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/slow_clock.py#slow_clock_small",
+     "name": "slow_clock.py",
+     "type": "scene",
+     "size": 267109,
+     "mtime": 1767312000,
+     "error": null,
+     "title": "Slow clock, small",
+     "medium": "live",
+     "wing": "clocks",
+     "layoutOf": "local:Scenes/slow_clock.py#slow_clock",
+     "caps": [
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/corner_arcade.py#corner_arcade",
+     "name": "corner_arcade.py",
+     "type": "scene",
+     "size": 275028,
+     "mtime": 1767315600,
+     "error": null,
+     "title": "The cabinet in the corner",
+     "hold": {
+      "games": 1
+     },
+     "games": true,
+     "medium": "live",
+     "wing": "games",
+     "caps": [
+      "games",
+      "variation",
+      "console",
+      "cartridges"
+     ]
+    },
+    {
+     "key": "local:Scenes/marble_run.py#marble_run",
+     "name": "marble_run.py",
+     "type": "scene",
+     "size": 180000,
+     "mtime": 1767319200,
+     "error": null,
+     "title": "Marble run",
+     "games": true,
+     "medium": "live",
+     "wing": "games",
+     "caps": [
+      "games",
+      "variation"
+     ]
+    },
+    {
+     "key": "local:Scenes/slow_clock.py#slow_clock",
+     "name": "slow_clock.py",
+     "type": "scene",
+     "size": 187919,
+     "mtime": 1767322800,
+     "error": null,
+     "title": "Slow clock",
+     "medium": "live",
+     "wing": "clocks",
+     "caps": [
+      "variation"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Shapes and colour",
+   "files": [
+    {
+     "key": "local:Shapes and colour/circles.png",
+     "name": "circles.png",
+     "type": "image",
+     "size": 180000,
+     "mtime": 1767272400,
+     "error": null,
+     "title": "Circles on ochre",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:Shapes and colour/stacked-paper.png",
+     "name": "stacked-paper.png",
+     "type": "image",
+     "size": 187919,
+     "mtime": 1767276000,
+     "error": null,
+     "title": "Stacked paper",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:Shapes and colour/quarter-turns.png",
+     "name": "quarter-turns.png",
+     "type": "image",
+     "size": 195838,
+     "mtime": 1767279600,
+     "error": null,
+     "title": "Quarter turns",
+     "credit": {
+      "credit": "Drawn for the tests",
+      "licence": "CC0-1.0",
+      "link": "https://example.org/pictures"
+     }
+    },
+    {
+     "key": "local:Shapes and colour/torn-page.png",
+     "name": "torn-page.png",
+     "type": "image",
+     "size": 203757,
+     "mtime": 1767283200,
+     "error": "cannot identify image file 'torn-page.png'",
+     "title": "Torn page"
+    }
+   ]
+  },
+  {
+   "name": "Uploads",
+   "files": [
+    {
+     "key": "local:Uploads/new_scene.py#new_scene",
+     "name": "new_scene.py",
+     "type": "scene",
+     "size": 203757,
+     "mtime": 1767330000,
+     "error": "needs your OK",
+     "title": "New scene",
+     "needsConfirm": true,
+     "medium": "live",
+     "caps": [
+      "variation"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Web",
+   "files": [
+    {
+     "key": "local:Web/weather_board.web.json",
+     "name": "weather_board.web.json",
+     "type": "web",
+     "size": 195838,
+     "mtime": 1767326400,
+     "error": null,
+     "title": "Weather board",
+     "medium": "live",
+     "wing": "clocks",
+     "caps": [
+      "edit"
+     ]
+    }
+   ]
+  }
+ ],
+ "stats": {
+  "files": 30,
+  "albums": 7,
+  "bytes": 6682878,
+  "freeBytes": 3100000000,
+  "diskBytes": 5800000000,
+  "root": "library",
+  "favourites": 1,
+  "hidden": 1,
+  "needsConfirm": 1,
+  "rescans": 1,
+  "rescanning": false
+ },
+ "dayParts": [
+  {
+   "id": "morning",
+   "name": "Morning",
+   "from": "06:00",
+   "to": "09:00"
+  },
+  {
+   "id": "day",
+   "name": "Day",
+   "from": "09:00",
+   "to": "18:00"
+  },
+  {
+   "id": "evening",
+   "name": "Evening",
+   "from": "18:00",
+   "to": "22:00"
+  },
+  {
+   "id": "night",
+   "name": "Night",
+   "from": "22:00",
+   "to": "06:00"
+  }
+ ]
+}

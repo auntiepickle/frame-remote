@@ -1,0 +1,12 @@
+{
+ "ok": true,
+ "msg": "showing local:High country/red-canyon.jpg once the frame has started (kept until then)",
+ "queued": true,
+ "move": {
+  "key": "local:High country/red-canyon.jpg",
+  "title": "Red canyon",
+  "type": "image",
+  "thumb": "/thumb?key=local%3AHigh%20country%2Fred-canyon.jpg&t=1767258000",
+  "id": 1798066610
+ }
+}

@@ -1,0 +1,849 @@
+{
+ "families": [
+  {
+   "id": "original",
+   "name": "Original",
+   "desc": "No filter: the picture as it is."
+  },
+  {
+   "id": "pixel",
+   "name": "Pixel",
+   "desc": "LED dots and the screens of old handhelds, terminals and TVs."
+  },
+  {
+   "id": "light",
+   "name": "Light",
+   "desc": "Light on the picture: a gallery's picture light, a warm evening."
+  },
+  {
+   "id": "film",
+   "name": "Film",
+   "desc": "The colours and grain of film stocks."
+  },
+  {
+   "id": "print",
+   "name": "Print",
+   "desc": "Inks on paper: toned prints, duotones, halftone screens."
+  },
+  {
+   "id": "mat",
+   "name": "Mat",
+   "desc": "A passe-partout around the picture, as if it were framed."
+  }
+ ],
+ "filters": [
+  {
+   "id": "original",
+   "name": "Original",
+   "family": "original",
+   "desc": "No filter: the picture as it is, at full resolution.",
+   "cost": "none",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "original"
+  },
+  {
+   "id": "led",
+   "name": "LED dots",
+   "family": "pixel",
+   "group": "LED",
+   "desc": "Round LED dots with a soft glow: the frame's own look.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 7.1
+  },
+  {
+   "id": "clean",
+   "name": "Clean squares",
+   "family": "pixel",
+   "group": "LED",
+   "desc": "Square pixels edge to edge: no gap, no glow.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 7.1
+  },
+  {
+   "id": "neon",
+   "name": "Neon",
+   "family": "pixel",
+   "group": "LED",
+   "desc": "Small bright dots in a strong halo, colours pushed.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.3
+  },
+  {
+   "id": "vfd",
+   "name": "Vacuum fluorescent",
+   "family": "pixel",
+   "group": "LED",
+   "desc": "Cyan phosphor segments glowing on black, like a VFD clock.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.2
+  },
+  {
+   "id": "lcd",
+   "name": "LCD grid",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "Square pixels with thin dark grid lines, like a modern handheld's LCD filter.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 7.1
+  },
+  {
+   "id": "handheld_green",
+   "name": "Green handheld screen",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "Four shades of pea green, dithered, light grid lines and a slow LCD's ghosting.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.3
+  },
+  {
+   "id": "handheld_grey",
+   "name": "Grey handheld screen",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "A sharper screen's grey-olive four shades, dithered, lighter ghosting.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.5
+  },
+  {
+   "id": "handheld_glow",
+   "name": "Lit handheld screen",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "A backlit screen's glowing teal-green four shades, undithered.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.3
+  },
+  {
+   "id": "handheld_colour",
+   "name": "Colour handheld screen",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "Like an unlit colour screen (lighter, softer colours), grid.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.7
+  },
+  {
+   "id": "handheld_wide",
+   "name": "Wide handheld screen",
+   "family": "pixel",
+   "group": "LCD",
+   "desc": "Washed LCD colours with visible RGB sub-pixel stripes and a grid.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.4
+  },
+  {
+   "id": "crt",
+   "name": "CRT scanlines",
+   "family": "pixel",
+   "group": "CRT",
+   "desc": "Each row a bright beam with a dark scanline under it.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.3
+  },
+  {
+   "id": "grille",
+   "name": "CRT aperture grille",
+   "family": "pixel",
+   "group": "CRT",
+   "desc": "Scanlines through R|G|B phosphor stripes.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.2
+  },
+  {
+   "id": "slotmask",
+   "name": "CRT slot mask",
+   "family": "pixel",
+   "group": "CRT",
+   "desc": "Staggered R|G|B phosphor slots and soft scanlines: a TV set.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.2
+  },
+  {
+   "id": "amber",
+   "name": "Amber monochrome",
+   "family": "pixel",
+   "group": "CRT",
+   "desc": "Amber phosphor terminal: brightness only, scanlines, afterglow.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.2
+  },
+  {
+   "id": "green",
+   "name": "Green monochrome",
+   "family": "pixel",
+   "group": "CRT",
+   "desc": "P1 green phosphor terminal: brightness only, scanlines, afterglow.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.3
+  },
+  {
+   "id": "paper",
+   "name": "E-ink paper",
+   "family": "pixel",
+   "group": "Paper",
+   "desc": "16 greys printed on warm paper, with e-ink's faint ghosting.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 8.2
+  },
+  {
+   "id": "fantasy",
+   "name": "Fantasy console",
+   "family": "pixel",
+   "group": "Paper",
+   "desc": "A fantasy console's sixteen colours, ordered dithering, a fine grid.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots",
+   "frameMs": 9.1
+  },
+  {
+   "id": "custom",
+   "name": "Custom",
+   "family": "pixel",
+   "group": "Custom",
+   "desc": "Every parameter yours: starts from the mode you were in.",
+   "cost": "pixel",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "dots"
+  },
+  {
+   "id": "gallery",
+   "name": "Gallery light",
+   "family": "light",
+   "desc": "A warm picture light: the middle lit, the edges falling softly into shade, like a painting on a museum wall.",
+   "cost": "light",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "evening",
+   "name": "Evening",
+   "family": "light",
+   "desc": "Warm and quiet for the night: less blue, softer contrast, a little dimmer.",
+   "cost": "colour",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "film_warm",
+   "name": "Warm colour",
+   "family": "film",
+   "desc": "A portrait film: warm skin, gentle contrast, lifted shadows and a fine grain.",
+   "cost": "still",
+   "liveOk": true,
+   "live": "partial",
+   "liveNote": "Live pieces show its colours without the grain.",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "film_cool",
+   "name": "Cool colour",
+   "family": "film",
+   "desc": "A slide film's cooler cast: green-cyan shadows, crisp highlights and a fine grain.",
+   "cost": "still",
+   "liveOk": true,
+   "live": "partial",
+   "liveNote": "Live pieces show its colours without the grain.",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "film_bw",
+   "name": "Black & white",
+   "family": "film",
+   "desc": "A classic black-and-white film: deep blacks, bright whites and a visible grain.",
+   "cost": "still",
+   "liveOk": true,
+   "live": "partial",
+   "liveNote": "Live pieces show its colours without the grain.",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "garden",
+   "name": "Garden",
+   "family": "print",
+   "desc": "A tritone in sage and petal pink, the shadows in a deep garden green.",
+   "cost": "colour",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "sepia",
+   "name": "Sepia",
+   "family": "print",
+   "desc": "A toned silver print: warm browns on cream.",
+   "cost": "colour",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "cyanotype",
+   "name": "Cyanotype",
+   "family": "print",
+   "desc": "A sun print: Prussian blue on white paper.",
+   "cost": "colour",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "",
+   "pixelArt": "colours"
+  },
+  {
+   "id": "riso",
+   "name": "Risograph",
+   "family": "print",
+   "desc": "Two inks through halftone screens slightly off register: blue for the darks, fluorescent pink for the warm colours.",
+   "cost": "still",
+   "liveOk": false,
+   "live": "original",
+   "liveNote": "Live pieces show this as Original.",
+   "pixelArt": "original"
+  },
+  {
+   "id": "newsprint",
+   "name": "Newsprint",
+   "family": "print",
+   "desc": "Black ink in a coarse halftone screen on newsprint.",
+   "cost": "still",
+   "liveOk": false,
+   "live": "original",
+   "liveNote": "Live pieces show this as Original.",
+   "pixelArt": "original"
+  },
+  {
+   "id": "mat_linen",
+   "name": "Linen",
+   "family": "mat",
+   "desc": "A linen passe-partout with a cream bevel.",
+   "cost": "mat",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "Live pieces keep their size: the mat covers their edges (narrower round clocks and faces that keep a margin).",
+   "pixelArt": "original"
+  },
+  {
+   "id": "mat_white",
+   "name": "White",
+   "family": "mat",
+   "desc": "A bright white mat, the classic.",
+   "cost": "mat",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "Live pieces keep their size: the mat covers their edges (narrower round clocks and faces that keep a margin).",
+   "pixelArt": "original"
+  },
+  {
+   "id": "mat_black",
+   "name": "Black",
+   "family": "mat",
+   "desc": "A black mat with a white core: the picture glows inside it.",
+   "cost": "mat",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "Live pieces keep their size: the mat covers their edges (narrower round clocks and faces that keep a margin).",
+   "pixelArt": "original"
+  },
+  {
+   "id": "mat_sage",
+   "name": "Sage",
+   "family": "mat",
+   "desc": "A sage-green mat from the Garden palette, with a cream bevel.",
+   "cost": "mat",
+   "liveOk": true,
+   "live": "full",
+   "liveNote": "Live pieces keep their size: the mat covers their edges (narrower round clocks and faces that keep a margin).",
+   "pixelArt": "original"
+  }
+ ],
+ "familyNames": {
+  "original": "Original",
+  "pixel": "Pixel",
+  "light": "Light",
+  "film": "Film",
+  "print": "Print",
+  "mat": "Mat"
+ },
+ "current": "original",
+ "last": "led",
+ "onScreen": {
+  "id": "original",
+  "name": "Original",
+  "family": "original",
+  "scope": "wall",
+  "kind": "photo",
+  "applies": "full",
+  "parts": [],
+  "short": "",
+  "note": ""
+ },
+ "piece": "local:Quiet shores/low-tide.jpg",
+ "pieceKind": "photo",
+ "effects": {
+  "original": {
+   "applies": "full",
+   "parts": [],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "led": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "clean": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "neon": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "vfd": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "lcd": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "handheld_green": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "handheld_grey": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "handheld_glow": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "handheld_colour": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "handheld_wide": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "crt": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "grille": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "slotmask": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "amber": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "green": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "paper": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "fantasy": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "custom": {
+   "applies": "full",
+   "parts": [
+    "dots"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "gallery": {
+   "applies": "full",
+   "parts": [
+    "colour",
+    "light"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "evening": {
+   "applies": "full",
+   "parts": [
+    "colour"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "film_warm": {
+   "applies": "full",
+   "parts": [
+    "colour",
+    "grain"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "film_cool": {
+   "applies": "full",
+   "parts": [
+    "colour",
+    "grain"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "film_bw": {
+   "applies": "full",
+   "parts": [
+    "colour",
+    "grain"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "garden": {
+   "applies": "full",
+   "parts": [
+    "colour"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "sepia": {
+   "applies": "full",
+   "parts": [
+    "colour"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "cyanotype": {
+   "applies": "full",
+   "parts": [
+    "colour"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "riso": {
+   "applies": "full",
+   "parts": [
+    "screen"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "newsprint": {
+   "applies": "full",
+   "parts": [
+    "screen"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "mat_linen": {
+   "applies": "full",
+   "parts": [
+    "mat"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "mat_white": {
+   "applies": "full",
+   "parts": [
+    "mat"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "mat_black": {
+   "applies": "full",
+   "parts": [
+    "mat"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  },
+  "mat_sage": {
+   "applies": "full",
+   "parts": [
+    "mat"
+   ],
+   "dropped": [],
+   "short": "",
+   "note": ""
+  }
+ },
+ "pixel": {
+  "mode": "led",
+  "enabled": false,
+  "overrides": {},
+  "params": {
+   "gap": 0.2,
+   "shape": "round",
+   "glow": 0.25,
+   "bloom": true,
+   "antialias": true,
+   "gamma": 1.0,
+   "contrast": 1.0,
+   "saturation": 1.0,
+   "brightness": 0.0,
+   "background": "#000000",
+   "mask": "none",
+   "maskStrength": 0.5,
+   "matrix": "none",
+   "tint": "none",
+   "palette": "none",
+   "dither": false,
+   "ghost": 0.0
+  },
+  "density": {
+   "density": 54,
+   "cols": 54,
+   "rows": 96,
+   "choices": [
+    27,
+    36,
+    45,
+    54,
+    72,
+    90,
+    108
+   ],
+   "min": 27,
+   "max": 108
+  },
+  "options": {
+   "shapes": [
+    "round",
+    "square",
+    "scanline"
+   ],
+   "masks": [
+    "none",
+    "stripes",
+    "grille",
+    "slot"
+   ],
+   "palettes": [
+    {
+     "id": "handheld_green",
+     "name": "Handheld green",
+     "kind": "luma",
+     "colors": [
+      "#081810",
+      "#396139",
+      "#84a563",
+      "#c6de8c"
+     ]
+    },
+    {
+     "id": "grey4",
+     "name": "4 greys",
+     "kind": "luma",
+     "colors": [
+      "#000000",
+      "#555555",
+      "#aaaaaa",
+      "#ffffff"
+     ]
+    }
+   ],
+   "matrices": [
+    {
+     "id": "sepia",
+     "name": "Sepia"
+    },
+    {
+     "id": "grey",
+     "name": "Grey (Rec. 601)"
+    }
+   ]
+  }
+ },
+ "saved": [],
+ "version": 2,
+ "native": "none",
+ "usage": "POST /filter?id=<filter id|original|saved look>&scope=wall|gallery|piece&target=<gallery name|piece key> (id='' clears a gallery's or piece's); POST /filter/toggle (Original <-> the last filter); GET /filter/preview.webp?id=&w=120[&k=<piece key>]"
+}

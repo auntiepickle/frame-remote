@@ -1,0 +1,14 @@
+{
+ "ok": true,
+ "msg": "added to favourites",
+ "key": "local:High country/red-canyon.jpg",
+ "counts": {
+  "favourites": 2,
+  "hidden": 1,
+  "looks": 0
+ },
+ "favourite": true,
+ "hidden": false,
+ "look": null,
+ "less": false
+}

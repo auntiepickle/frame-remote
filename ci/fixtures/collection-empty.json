@@ -1,0 +1,108 @@
+{
+ "wings": [
+  {
+   "id": "pictures",
+   "name": "Pictures",
+   "short": "Pictures",
+   "line": "To look at: still, or nearly still",
+   "galleries": [],
+   "chips": []
+  },
+  {
+   "id": "living",
+   "name": "Scenes",
+   "short": "Scenes",
+   "line": "To watch: it keeps moving",
+   "galleries": [],
+   "chips": []
+  },
+  {
+   "id": "games",
+   "name": "Games",
+   "short": "Games",
+   "line": "To watch play out: it ends",
+   "galleries": [],
+   "chips": []
+  },
+  {
+   "id": "clocks",
+   "name": "Clocks",
+   "short": "Clocks",
+   "line": "To read: the time, the weather, notes, your home",
+   "galleries": [],
+   "chips": []
+  }
+ ],
+ "chips": [],
+ "facets": [
+  {
+   "id": "src",
+   "name": "Who"
+  },
+  {
+   "id": "res",
+   "name": "Look"
+  },
+  {
+   "id": "subject",
+   "name": "Subject"
+  },
+  {
+   "id": "origin",
+   "name": "Where",
+   "art": true
+  },
+  {
+   "id": "era",
+   "name": "When",
+   "art": true
+  },
+  {
+   "id": "kind",
+   "name": "What",
+   "art": true
+  },
+  {
+   "id": "plays",
+   "name": "Plays"
+  }
+ ],
+ "onWall": [],
+ "everything": true,
+ "storage": 0,
+ "pieces": 0,
+ "livePieces": 0,
+ "folded": 0,
+ "orders": [
+  {
+   "id": "shuffle",
+   "name": "Shuffle",
+   "help": "Every piece once a round, in a new order each round. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "weighted",
+   "name": "New and favourites first",
+   "help": "Like Shuffle, but new pieces, rarely shown ones and your favourites come up sooner. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "mix",
+   "name": "Mix folders",
+   "help": "Takes turns between folders and integrations, so one big folder does not drown the rest. Inside a folder, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "off",
+   "name": "In order",
+   "help": "Folder by folder, the same every round. More of this (♡) and Less of this do not change it.",
+   "gallery": true
+  },
+  {
+   "id": "shares",
+   "name": "By share",
+   "help": "Takes turns between the galleries that hang, each by its share of the time. Inside a gallery, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": false
+  }
+ ]
+}

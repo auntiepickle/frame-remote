@@ -1,0 +1,788 @@
+{
+ "wings": [
+  {
+   "id": "numerals",
+   "name": "Numbers and hands",
+   "short": "Numbers",
+   "line": "What a glance is for",
+   "galleries": [
+    {
+     "name": "Hours",
+     "wing": "numerals",
+     "count": 3,
+     "kinds": {
+      "still": 0,
+      "moving": 0,
+      "live": 3
+     },
+     "covers": [
+      {
+       "key": "local:Scenes/slow_clock.py#slow_clock_small",
+       "t": 1767312000
+      },
+      {
+       "key": "local:Scenes/slow_clock.py#slow_clock",
+       "t": 1767322800
+      },
+      {
+       "key": "local:Web/weather_board.web.json",
+       "t": null
+      }
+     ],
+     "onWall": false,
+     "auto": false,
+     "builtin": true,
+     "folder": false,
+     "mine": false,
+     "tags": [
+      "src:frame",
+      "res:full",
+      "plays:weather"
+     ],
+     "include": [
+      "local:Scenes/slow_clock.py#*",
+      "local:Web/weather_board.web.json"
+     ],
+     "exclude": [],
+     "intervalMinutes": null,
+     "pixelMode": null,
+     "shuffle": true,
+     "keys": [
+      "local:Scenes/slow_clock.py#slow_clock_small",
+      "local:Scenes/slow_clock.py#slow_clock",
+      "local:Web/weather_board.web.json"
+     ]
+    }
+   ],
+   "chips": []
+  },
+  {
+   "id": "w-07",
+   "name": "Everything that goes on moving for as long as somebody is in the room",
+   "short": "Goes on moving",
+   "line": "Slow, and never the same twice",
+   "galleries": [
+    {
+     "name": "Slow water",
+     "wing": "w-07",
+     "count": 5,
+     "kinds": {
+      "still": 0,
+      "moving": 0,
+      "live": 5
+     },
+     "covers": [
+      {
+       "key": "local:Scenes/window_rain.py#window_rain",
+       "t": 1767286800
+      },
+      {
+       "key": "local:Scenes/paper_waves.py#paper_waves",
+       "t": 1767290400
+      },
+      {
+       "key": "local:Scenes/koi_pond.py#koi_pond",
+       "t": 1767294000
+      },
+      {
+       "key": "local:Scenes/lantern_river.py#lantern_river",
+       "t": 1767297600
+      }
+     ],
+     "onWall": true,
+     "auto": false,
+     "builtin": true,
+     "folder": false,
+     "mine": false,
+     "tags": [
+      "src:frame",
+      "res:full",
+      "subject:nature"
+     ],
+     "include": [
+      "local:Scenes/window_rain.py#*",
+      "local:Scenes/paper_waves.py#*",
+      "local:Scenes/koi_pond.py#*",
+      "local:Scenes/lantern_river.py#*"
+     ],
+     "exclude": [],
+     "intervalMinutes": null,
+     "pixelMode": null,
+     "shuffle": true,
+     "keys": [
+      "local:Scenes/window_rain.py#window_rain",
+      "local:Scenes/paper_waves.py#paper_waves",
+      "local:Scenes/koi_pond.py#koi_pond",
+      "local:Scenes/lantern_river.py#lantern_river",
+      "local:Scenes/koi_pond.py#koi_dots"
+     ]
+    },
+    {
+     "name": "Small worlds",
+     "wing": "w-07",
+     "count": 2,
+     "kinds": {
+      "still": 0,
+      "moving": 1,
+      "live": 1
+     },
+     "covers": [
+      {
+       "key": "local:Scenes/small_worlds.py#paper_boats",
+       "t": 1767301200
+      },
+      {
+       "key": "local:Scenes/small_worlds.py#snow_globe",
+       "t": 1767304800
+      }
+     ],
+     "onWall": false,
+     "auto": false,
+     "builtin": true,
+     "folder": false,
+     "mine": false,
+     "tags": [
+      "src:frame",
+      "res:dots",
+      "plays:holiday",
+      "subject:nature",
+      "subject:rooms"
+     ],
+     "include": [
+      "local:Scenes/small_worlds.py#*"
+     ],
+     "exclude": [],
+     "intervalMinutes": null,
+     "pixelMode": true,
+     "shuffle": true,
+     "keys": [
+      "local:Scenes/small_worlds.py#paper_boats",
+      "local:Scenes/small_worlds.py#snow_globe"
+     ]
+    }
+   ],
+   "chips": [
+    {
+     "id": "res:dots",
+     "facet": "res",
+     "name": "Dots",
+     "n": 1
+    },
+    {
+     "id": "res:full",
+     "facet": "res",
+     "name": "Full size",
+     "n": 1
+    },
+    {
+     "id": "subject:nature",
+     "facet": "subject",
+     "name": "Nature",
+     "n": 2
+    },
+    {
+     "id": "subject:rooms",
+     "facet": "subject",
+     "name": "Rooms",
+     "n": 1
+    },
+    {
+     "id": "plays:holiday",
+     "facet": "plays",
+     "name": "Holidays & dates",
+     "n": 1
+    }
+   ]
+  },
+  {
+   "id": "empty_shelf",
+   "name": "Empty shelf",
+   "short": "Shelf",
+   "line": "Nothing stands here yet",
+   "galleries": [],
+   "chips": []
+  },
+  {
+   "id": "outdoors",
+   "name": "Out of doors",
+   "short": "Outdoors",
+   "galleries": [
+    {
+     "name": "High country",
+     "wing": "outdoors",
+     "count": 4,
+     "kinds": {
+      "still": 4,
+      "moving": 0,
+      "live": 0
+     },
+     "covers": [
+      {
+       "key": "local:High country/blue-ridges.jpg",
+       "t": 1767254400
+      },
+      {
+       "key": "local:High country/red-canyon.jpg",
+       "t": 1767258000
+      },
+      {
+       "key": "local:High country/orchard.jpg",
+       "t": 1767261600
+      },
+      {
+       "key": "local:High country/snow-line.jpg",
+       "t": 1767265200
+      }
+     ],
+     "onWall": false,
+     "auto": false,
+     "builtin": false,
+     "folder": true,
+     "mine": true,
+     "tags": [
+      "src:mine",
+      "res:full",
+      "era:1800s",
+      "kind:paintings",
+      "kind:prints",
+      "origin:americas",
+      "origin:japan",
+      "subject:nature"
+     ],
+     "keys": [
+      "local:High country/blue-ridges.jpg",
+      "local:High country/red-canyon.jpg",
+      "local:High country/orchard.jpg",
+      "local:High country/snow-line.jpg"
+     ]
+    },
+    {
+     "name": "Quiet shores",
+     "wing": "outdoors",
+     "count": 4,
+     "kinds": {
+      "still": 4,
+      "moving": 0,
+      "live": 0
+     },
+     "covers": [
+      {
+       "key": "local:Quiet shores/low-tide.jpg",
+       "t": 1767225600
+      },
+      {
+       "key": "local:Quiet shores/harbour.jpg",
+       "t": 1767229200
+      },
+      {
+       "key": "local:Quiet shores/lighthouse.jpg",
+       "t": 1767232800
+      },
+      {
+       "key": "local:Quiet shores/cliffs.jpg",
+       "t": 1767236400
+      }
+     ],
+     "onWall": true,
+     "auto": false,
+     "builtin": false,
+     "folder": true,
+     "mine": true,
+     "tags": [
+      "src:mine",
+      "res:full",
+      "era:1800s",
+      "kind:paintings",
+      "kind:posters",
+      "origin:europe",
+      "subject:nature"
+     ],
+     "keys": [
+      "local:Quiet shores/low-tide.jpg",
+      "local:Quiet shores/harbour.jpg",
+      "local:Quiet shores/lighthouse.jpg",
+      "local:Quiet shores/cliffs.jpg"
+     ]
+    }
+   ],
+   "chips": [
+    {
+     "id": "origin:europe",
+     "facet": "origin",
+     "name": "Europe",
+     "n": 1
+    },
+    {
+     "id": "origin:americas",
+     "facet": "origin",
+     "name": "Americas",
+     "n": 1
+    },
+    {
+     "id": "origin:japan",
+     "facet": "origin",
+     "name": "Japan",
+     "n": 1
+    },
+    {
+     "id": "kind:paintings",
+     "facet": "kind",
+     "name": "Paintings",
+     "n": 2
+    },
+    {
+     "id": "kind:prints",
+     "facet": "kind",
+     "name": "Prints",
+     "n": 1
+    },
+    {
+     "id": "kind:posters",
+     "facet": "kind",
+     "name": "Posters & signs",
+     "n": 1
+    }
+   ]
+  },
+  {
+   "id": "after8",
+   "name": "After eight",
+   "short": "After 8",
+   "line": "For when the lamps are on",
+   "galleries": [
+    {
+     "name": "Games after dinner",
+     "wing": "after8",
+     "count": 2,
+     "kinds": {
+      "still": 0,
+      "moving": 0,
+      "live": 2
+     },
+     "covers": [
+      {
+       "key": "local:Scenes/corner_arcade.py#corner_arcade",
+       "t": 1767315600
+      },
+      {
+       "key": "local:Scenes/marble_run.py#marble_run",
+       "t": 1767319200
+      }
+     ],
+     "onWall": true,
+     "auto": false,
+     "builtin": true,
+     "folder": false,
+     "mine": false,
+     "tags": [
+      "src:frame",
+      "res:full",
+      "subject:city",
+      "subject:rooms"
+     ],
+     "include": [
+      "local:Scenes/corner_arcade.py#*",
+      "local:Scenes/marble_run.py#*"
+     ],
+     "exclude": [],
+     "intervalMinutes": null,
+     "pixelMode": null,
+     "shuffle": true,
+     "keys": [
+      "local:Scenes/corner_arcade.py#corner_arcade",
+      "local:Scenes/marble_run.py#marble_run"
+     ]
+    },
+    {
+     "name": "Night skies",
+     "wing": "after8",
+     "count": 4,
+     "kinds": {
+      "still": 3,
+      "moving": 1,
+      "live": 0
+     },
+     "covers": [
+      {
+       "key": "local:Night skies/comet.jpg",
+       "t": 1767243600
+      },
+      {
+       "key": "local:Night skies/two-moons.jpg",
+       "t": 1767240000
+      },
+      {
+       "key": "local:Night skies/northern-lights.mp4",
+       "t": 1767247200
+      },
+      {
+       "key": "local:Night skies/star-trails.jpg",
+       "t": 1767250800
+      }
+     ],
+     "onWall": true,
+     "auto": false,
+     "builtin": false,
+     "folder": false,
+     "mine": true,
+     "tags": [
+      "src:mine",
+      "res:full",
+      "subject:nature"
+     ],
+     "include": [
+      "Night skies"
+     ],
+     "exclude": [],
+     "intervalMinutes": 30,
+     "pixelMode": null,
+     "shuffle": true,
+     "look": "evening",
+     "share": 20,
+     "atMostEvery": 2,
+     "cover": "local:Night skies/comet.jpg",
+     "keys": [
+      "local:Night skies/two-moons.jpg",
+      "local:Night skies/comet.jpg",
+      "local:Night skies/northern-lights.mp4",
+      "local:Night skies/star-trails.jpg"
+     ]
+    }
+   ],
+   "chips": [
+    {
+     "id": "src:mine",
+     "facet": "src",
+     "name": "Mine",
+     "n": 1
+    },
+    {
+     "id": "src:frame",
+     "facet": "src",
+     "name": "The frame",
+     "n": 1
+    },
+    {
+     "id": "subject:nature",
+     "facet": "subject",
+     "name": "Nature",
+     "n": 1
+    },
+    {
+     "id": "subject:city",
+     "facet": "subject",
+     "name": "City & retro",
+     "n": 1
+    },
+    {
+     "id": "subject:rooms",
+     "facet": "subject",
+     "name": "Rooms",
+     "n": 1
+    }
+   ]
+  },
+  {
+   "id": "Zz.misc",
+   "name": "Odds & ends",
+   "short": "Odds",
+   "line": "The rest of it",
+   "galleries": [
+    {
+     "name": "Favourites",
+     "wing": "Zz.misc",
+     "count": 1,
+     "kinds": {
+      "still": 1,
+      "moving": 0,
+      "live": 0
+     },
+     "covers": [
+      {
+       "key": "local:Quiet shores/low-tide.jpg",
+       "t": 1767225600
+      }
+     ],
+     "onWall": false,
+     "auto": true,
+     "builtin": true,
+     "folder": false,
+     "mine": true,
+     "tags": [
+      "src:mine",
+      "res:full",
+      "kind:paintings",
+      "subject:nature"
+     ],
+     "include": [
+      "local:Quiet shores/low-tide.jpg"
+     ],
+     "exclude": [],
+     "intervalMinutes": null,
+     "pixelMode": null,
+     "shuffle": true,
+     "keys": [
+      "local:Quiet shores/low-tide.jpg"
+     ]
+    },
+    {
+     "name": "Shapes and colour",
+     "wing": "Zz.misc",
+     "count": 4,
+     "kinds": {
+      "still": 4,
+      "moving": 0,
+      "live": 0
+     },
+     "covers": [
+      {
+       "key": "local:Shapes and colour/circles.png",
+       "t": 1767272400
+      },
+      {
+       "key": "local:Shapes and colour/stacked-paper.png",
+       "t": 1767276000
+      },
+      {
+       "key": "local:Shapes and colour/quarter-turns.png",
+       "t": 1767279600
+      },
+      {
+       "key": "local:Shapes and colour/torn-page.png",
+       "t": 1767283200
+      }
+     ],
+     "onWall": false,
+     "auto": false,
+     "builtin": false,
+     "folder": true,
+     "mine": true,
+     "tags": [
+      "src:mine",
+      "res:full",
+      "kind:generative",
+      "subject:abstract"
+     ],
+     "keys": [
+      "local:Shapes and colour/circles.png",
+      "local:Shapes and colour/stacked-paper.png",
+      "local:Shapes and colour/quarter-turns.png",
+      "local:Shapes and colour/torn-page.png"
+     ]
+    }
+   ],
+   "chips": [
+    {
+     "id": "subject:nature",
+     "facet": "subject",
+     "name": "Nature",
+     "n": 1
+    },
+    {
+     "id": "subject:abstract",
+     "facet": "subject",
+     "name": "Abstract",
+     "n": 1
+    },
+    {
+     "id": "kind:paintings",
+     "facet": "kind",
+     "name": "Paintings",
+     "n": 1
+    },
+    {
+     "id": "kind:generative",
+     "facet": "kind",
+     "name": "Generative",
+     "n": 1
+    }
+   ]
+  }
+ ],
+ "chips": [
+  {
+   "id": "src:mine",
+   "facet": "src",
+   "name": "Mine",
+   "n": 5
+  },
+  {
+   "id": "src:frame",
+   "facet": "src",
+   "name": "The frame",
+   "n": 4
+  },
+  {
+   "id": "res:dots",
+   "facet": "res",
+   "name": "Dots",
+   "n": 1
+  },
+  {
+   "id": "res:full",
+   "facet": "res",
+   "name": "Full size",
+   "n": 8
+  },
+  {
+   "id": "subject:nature",
+   "facet": "subject",
+   "name": "Nature",
+   "n": 6
+  },
+  {
+   "id": "subject:city",
+   "facet": "subject",
+   "name": "City & retro",
+   "n": 1
+  },
+  {
+   "id": "subject:abstract",
+   "facet": "subject",
+   "name": "Abstract",
+   "n": 1
+  },
+  {
+   "id": "subject:rooms",
+   "facet": "subject",
+   "name": "Rooms",
+   "n": 2
+  },
+  {
+   "id": "origin:europe",
+   "facet": "origin",
+   "name": "Europe",
+   "n": 1
+  },
+  {
+   "id": "origin:americas",
+   "facet": "origin",
+   "name": "Americas",
+   "n": 1
+  },
+  {
+   "id": "origin:japan",
+   "facet": "origin",
+   "name": "Japan",
+   "n": 1
+  },
+  {
+   "id": "era:1800s",
+   "facet": "era",
+   "name": "1800s",
+   "n": 2
+  },
+  {
+   "id": "kind:paintings",
+   "facet": "kind",
+   "name": "Paintings",
+   "n": 3
+  },
+  {
+   "id": "kind:prints",
+   "facet": "kind",
+   "name": "Prints",
+   "n": 1
+  },
+  {
+   "id": "kind:posters",
+   "facet": "kind",
+   "name": "Posters & signs",
+   "n": 1
+  },
+  {
+   "id": "kind:generative",
+   "facet": "kind",
+   "name": "Generative",
+   "n": 1
+  },
+  {
+   "id": "plays:holiday",
+   "facet": "plays",
+   "name": "Holidays & dates",
+   "n": 1
+  },
+  {
+   "id": "plays:weather",
+   "facet": "plays",
+   "name": "Follows the weather",
+   "n": 1
+  }
+ ],
+ "facets": [
+  {
+   "id": "src",
+   "name": "Who"
+  },
+  {
+   "id": "res",
+   "name": "Look"
+  },
+  {
+   "id": "subject",
+   "name": "Subject"
+  },
+  {
+   "id": "origin",
+   "name": "Where",
+   "art": true
+  },
+  {
+   "id": "era",
+   "name": "When",
+   "art": true
+  },
+  {
+   "id": "kind",
+   "name": "What",
+   "art": true
+  },
+  {
+   "id": "plays",
+   "name": "Plays"
+  }
+ ],
+ "onWall": [
+  "Slow water",
+  "Games after dinner",
+  "Night skies",
+  "Quiet shores"
+ ],
+ "everything": false,
+ "storage": 1,
+ "pieces": 28,
+ "livePieces": 12,
+ "folded": 2,
+ "orders": [
+  {
+   "id": "shuffle",
+   "name": "Shuffle",
+   "help": "Every piece once a round, in a new order each round. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "weighted",
+   "name": "New and favourites first",
+   "help": "Like Shuffle, but new pieces, rarely shown ones and your favourites come up sooner. More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "mix",
+   "name": "Mix folders",
+   "help": "Takes turns between folders and integrations, so one big folder does not drown the rest. Inside a folder, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": true
+  },
+  {
+   "id": "off",
+   "name": "In order",
+   "help": "Folder by folder, the same every round. More of this (♡) and Less of this do not change it.",
+   "gallery": true
+  },
+  {
+   "id": "shares",
+   "name": "By share",
+   "help": "Takes turns between the galleries that hang, each by its share of the time. Inside a gallery, More of this (♡) comes up twice as often, Less of this half as often.",
+   "gallery": false
+  }
+ ]
+}
