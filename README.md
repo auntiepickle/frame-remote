@@ -1,4 +1,4 @@
-# Frame Remote
+# Picture Rail
 
 An iPhone app for a digital art frame that runs EO2 Linux. It is a native app, with no web page inside.
 

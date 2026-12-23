@@ -8,8 +8,8 @@ options:
 
 settings:
   base:
-    # The name under the icon, a working name: Info.plist takes it from here, and it stands nowhere else in the app.
-    APP_DISPLAY_NAME: Frame Remote
+    # The name under the icon: Info.plist takes it from here. The project, its targets and the identifier keep their first name.
+    APP_DISPLAY_NAME: Picture Rail
     BUNDLE_ID: io.github.auntiepickle.frameremote       # ci/test-on.sh starts the app by it
     # For another version: xcodebuild … MARKETING_VERSION=0.2.0 CURRENT_PROJECT_VERSION=7
     MARKETING_VERSION: "0.1.0"

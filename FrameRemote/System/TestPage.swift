@@ -84,6 +84,11 @@ private struct Chequers: View {
     }
 }
 
+/// A type with a name, because a stored property cannot have one that ends in "some View".
+private struct Upright: View {
+    var body: some View { Chequers().aspectRatio(9 / 16, contentMode: .fit) }
+}
+
 /// A scroll view that enlarges, in a cover that can be pulled down.
 private struct Zooming: UIViewRepresentable {
     let close: () -> Void
@@ -114,7 +119,7 @@ private struct Zooming: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, UIScrollViewDelegate {
-        let picture = UIHostingController(rootView: Chequers().aspectRatio(9 / 16, contentMode: .fit))
+        let picture = UIHostingController(rootView: Upright())
         private let close: () -> Void
 
         init(close: @escaping () -> Void) { self.close = close }

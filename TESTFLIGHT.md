@@ -6,15 +6,15 @@ Never write the key, or any of the values from steps 4 and 5, into a file here, 
 
 1. **Register the app group.** It is the place on the iPhone that the app will share with its share extension. On
    <https://developer.apple.com/account>, open *Certificates, Identifiers & Profiles*, then *Identifiers*, and press **+**. Choose
-   *App Groups*. Description: `Frame Remote`. Identifier: `group.io.github.auntiepickle.frameremote`. Then *Continue* and *Register*.
+   *App Groups*. Description: `Picture Rail`. Identifier: `group.io.github.auntiepickle.frameremote`. Then *Continue* and *Register*.
 
-2. **Register the app's identifier.** On the same page press **+** again. Choose *App IDs*, then *App*. Description: `Frame Remote`.
+2. **Register the app's identifier.** On the same page press **+** again. Choose *App IDs*, then *App*. Description: `Picture Rail`.
    Choose *Explicit* and enter `io.github.auntiepickle.frameremote`. In the list below tick *App Groups* and nothing more, then
    *Continue* and *Register*. Now open the new identifier in the list, press *Configure* (or *Edit*) next to *App Groups*, tick the
    group from step 1, and confirm until the page is done. Without this the upload stops.
 
 3. **Make the app's record.** On <https://appstoreconnect.apple.com>, open *Apps*, press **+** and choose *New App*. Platform: iOS. As
-   the bundle ID choose the one from step 2. If the name `Frame Remote` is taken in the App Store, any other will do: it is not the
+   the bundle ID choose the one from step 2. If the name `Picture Rail` is taken in the App Store, any other will do: it is not the
    name under the icon. The SKU is a label for you alone, for instance `frameremote`. If the page does not let you add an app, look
    under *Business* for an agreement that waits for your yes.
 
