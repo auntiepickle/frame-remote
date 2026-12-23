@@ -99,10 +99,18 @@
 	</dict>
 
 	<!-- The inner screen of a foldable iPhone needs no key. It is filled because the app is built with Xcode 27.1, and
-	     UIRequiresFullScreen must stay away: with it iOS scales the app there and does not resize it freely. -->
+	     UIRequiresFullScreen must stay away: with it iOS scales the app there and does not resize it freely. The same goes for
+	     the windows of an iPad, where such an app has to take all four directions. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

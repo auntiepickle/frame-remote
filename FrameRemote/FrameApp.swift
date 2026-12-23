@@ -2,25 +2,33 @@ import SwiftUI
 
 @main
 struct FrameApp: App {
-    // AppModel will hold it. It is here from the first build on, because iOS wakes the app for uploads that are through.
-    @State private var outbox = Outbox(makeAPI: { FrameClient(address: $0, pin: $1) })
+    @State private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             first
         }
-        // Also the share sheet's session, whose name begins with the same words.
-        .backgroundTask(.urlSession(matching: { $0.hasPrefix(UploadRequest.appSession) })) { [outbox] sessionID in
-            await outbox.finishEvents(for: sessionID)
+        .onChange(of: phase, initial: true) {
+            // Not for `inactive`: a call or the control center covers the app for a moment only.
+            if phase == .active { model.start() } else if phase == .background { model.stop() }
         }
-        .backgroundTask(.appRefresh(UploadRequest.look)) { [outbox] in
-            await outbox.look()
+        // Also the share sheet's session, whose name begins with the same words.
+        .backgroundTask(.urlSession(matching: { $0.hasPrefix(UploadRequest.appSession) })) { [model] sessionID in
+            await model.outbox.finishEvents(for: sessionID)
+        }
+        .backgroundTask(.appRefresh(UploadRequest.look)) { [model] in
+            await model.outbox.look()
         }
     }
 
     @ViewBuilder private var first: some View {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-testPage") { TestPage() } else { ground }
+        let arguments = ProcessInfo.processInfo.arguments
+        Group {
+            if arguments.contains("-testPage") { TestPage() } else if arguments.contains("-testBoxes") { Boxes() } else { ground }
+        }
+        .inTestWindow()
         #else
         ground
         #endif

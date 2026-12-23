@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# test-on.sh "iPhone Duo" iphone-duo: runs the built tests on one simulator, and puts its pictures into pictures/<slug>.
-# For .github/workflows/ios.yml, after build-for-testing with -derivedDataPath build, and with the pretend frame on port 8080.
+# On one simulator, with what build-for-testing made (-derivedDataPath build), and with the pretend frame on port 8080:
+#   test-on.sh "iPhone Duo" iphone-duo pictures     starts the app at each place and takes a picture of it: minutes, no test
+#   test-on.sh "iPhone Duo" iphone-duo tests        runs all tests, and keeps the pictures that they took
+#   test-on.sh "iPhone Duo" iphone-duo boxes        only the gray boxes (System/Boxes.swift), with a film of it all
+# An iPad's name may be given without its chip: "iPad mini".
+# They go into pictures/<slug>-<the third word>. For .github/workflows/ios.yml.
 set -euo pipefail
-device=$1 slug=$2
-result="build/$slug.xcresult" pictures="pictures/$slug"
+device=$1 slug=$2 what=$3
+result="build/$slug.xcresult" pictures="pictures/$slug-$what"
 mkdir -p "$pictures"
 
 # The newest system that this Xcode knows and that has this phone.
 udid="$(xcrun simctl list devices available -j | jq -r --arg device "$device" '
   [ .devices | to_entries[]
     | (.key | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)")) as $v
-    | .value[] | select(.name == $device)
+    | .value[] | select(.name == $device or (.name | startswith($device + " (")))
     | {udid, version: [($v.major | tonumber), ($v.minor | tonumber)]}
     | select(.version <= [27, 1]) ]
   | sort_by(.version) | last | .udid // empty')"
@@ -22,28 +26,59 @@ fi
 xcrun simctl bootstatus "$udid" -b
 trap 'xcrun simctl shutdown "$udid" || true' EXIT
 
-passed=0
-xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build \
-  -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
-  -resultBundlePath "$result" | xcbeautify --renderer github-actions || passed=$?
-
-# simctl cannot fold the iPhone Duo, but it takes pictures of each of its screens (1 = outside, 3 = inside).
+# simctl cannot fold the iPhone Duo, but it takes a picture of each of its screens (1 = outside, 3 = inside).
+screens=("")
 if [[ "$slug" == iphone-duo ]]; then
   xcrun simctl io "$udid" enumerate > "$pictures/duo-screens.txt" || true
-  xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/FrameRemote.app || true
-  picture() {       # picture <name> <start arguments>
+  screens=(1 3)
+fi
+
+if [[ "$what" == pictures ]]; then
+  app=io.github.auntiepickle.frameremote
+  xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/FrameRemote.app
+  picture() {       # picture <name> <start arguments>. One that fails does not take the others away.
     local name=$1; shift
-    xcrun simctl launch --terminate-running-process "$udid" io.github.auntiepickle.frameremote -testReset "$@" || true
-    sleep 15
-    for screen in 1 3; do
-      xcrun simctl io "$udid" screenshot --display="$screen" "$pictures/simctl-$name-screen-$screen.png" || true
+    xcrun simctl launch --terminate-running-process "$udid" "$app" -testReset "$@" || return 0
+    sleep 8
+    for screen in "${screens[@]}"; do
+      xcrun simctl io "$udid" screenshot ${screen:+--display="$screen"} "$pictures/$name${screen:+-screen-$screen}.png" || true
     done
   }
+  frame=(-testHost localhost:8080)
+  # The names that -testOpen takes; more of them as the screens come.
+  places=(wall)
   picture test-page -testPage       # System/TestPage.swift: what only a run can answer
-  for open in wall; do              # more places as the screens come: the names that -testOpen takes
-    picture "$open" -testHost localhost:8080 -testOpen "$open"
+  for place in "${places[@]}"; do picture "$place" "${frame[@]}" -testOpen "$place"; done
+  xcrun simctl ui "$udid" appearance dark
+  for place in "${places[@]}"; do picture "$place-dark" "${frame[@]}" -testOpen "$place"; done
+  xcrun simctl ui "$udid" appearance light
+  xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
+  for place in "${places[@]}"; do picture "$place-largest" "${frame[@]}" -testOpen "$place"; done
+  xcrun simctl ui "$udid" content_size large
+  exit 0
+fi
+
+only=(-skip-testing:FrameRemoteUITests/BoxesTests) films=()
+if [[ "$what" == boxes ]]; then
+  only=(-only-testing:FrameRemoteUITests/BoxesTests)
+  set -m      # or the shell would start them deaf to the interruption that ends the film
+  for screen in "${screens[@]}"; do
+    xcrun simctl io "$udid" recordVideo --force ${screen:+--display="$screen"} "$pictures/film${screen:+-screen-$screen}.mov" &
+    films+=($!)
   done
+  set +m
+fi
+
+passed=0
+xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
+  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build "${only[@]}" \
+  -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
+  -resultBundlePath "$result" | xcbeautify --renderer github-actions || passed=$?
+# Interrupted, not killed: only then simctl finishes the file.
+for film in ${films[@]+"${films[@]}"}; do kill -INT "$film" 2>/dev/null || true; done
+if [[ ${#films[@]} -gt 0 ]]; then
+  sleep 10
+  for film in "${films[@]}"; do kill -KILL "$film" 2>/dev/null || true; done
 fi
 
 if [[ -d "$result" ]]; then

@@ -371,7 +371,9 @@ final class Outbox {
                 if item.step == .waiting { return }         // taken back
                 guard let record = self.record(item.frame), !item.isTooOld else { return set(item.id, .failed(Words.noAnswer)) }
                 if record.uploadAddress.isAddress(of: ending.url) {
-                    begin(item, for: record, after: max(5, ending.retryAfter ?? 5))
+                    // With "uploadonce" the frame may still hold on to a try whose link broke without a word, for up to a minute.
+                    // It reads all of the photo before it says so: hence not too often.
+                    begin(item, for: record, after: max(15, ending.retryAfter ?? 15))
                 } else {
                     waitAgain(item.id)
                 }
@@ -381,6 +383,8 @@ final class Outbox {
                 // A first try that broke off can take the file of the second one away under the frame's hands, and that says 415,
                 // too. What the frame cannot show has not set out at all.
                 if status == 415, refusedOnce.insert(item.id).inserted { return await lost(item.id) }
+                // Cut on its way: nothing was kept. `lost` counts the tries.
+                if status == 400, tries[item.id, default: 0] < 5 { return await lost(item.id) }
                 set(item.id, .failed(message.isEmpty ? Words.refused : message))
             default: set(item.id, .waiting)             // something else answered in the frame's place
             }

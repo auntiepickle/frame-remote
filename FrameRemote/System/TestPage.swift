@@ -146,14 +146,15 @@ private struct Folds: View {
             ZStack(alignment: .topLeading) {
                 Rectangle().stroke(.green, lineWidth: 2)
                 ForEach(folds.indices, id: \.self) { at in
-                    Rectangle().fill(.red.opacity(0.4))
-                        .frame(width: folds[at].width, height: folds[at].height)
-                        .offset(x: folds[at].minX, y: folds[at].minY)
+                    let place = folds[at].frame
+                    Rectangle().fill(.red.opacity(folds[at].isActive ? 0.6 : 0.3))
+                        .frame(width: place.width, height: place.height)
+                        .offset(x: place.minX, y: place.minY)
                 }
                 VStack(alignment: .leading) {
                     Text(name).font(.headline)
                     Text("Free: \(text(CGRect(origin: .zero, size: proxy.size)))")
-                    Text("Folds: \(folds.map { text($0) }.joined(separator: "; "))")
+                    Text("Folds: \(folds.map { text($0.frame) + ($0.isActive ? " bent" : " flat") }.joined(separator: "; "))")
                     Text("Column: \(edge)")
                 }
                 .font(.footnote)

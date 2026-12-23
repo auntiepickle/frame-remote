@@ -19,8 +19,8 @@ settings:
 settingGroups:
   # In each target, not above in the project: XcodeGen gives targets values of its own (iPhone and iPad, one identity for every
   # platform), and what a target says wins over the project.
-  iphone:
-    TARGETED_DEVICE_FAMILY: "1"
+  devices:
+    TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: Apple Development
     # Ad hoc, which needs no team. Not unsigned: the Keychain refuses an app without a signature, in the simulator too.
@@ -34,7 +34,7 @@ targets:
       - FrameRemote
       - Shared              # what the share sheet will need, too
     settings:
-      groups: [iphone]
+      groups: [devices]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID)
         GENERATE_INFOPLIST_FILE: NO
@@ -58,7 +58,7 @@ targets:
     dependencies:
       - target: FrameRemote
     settings:
-      groups: [iphone]
+      groups: [devices]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID).tests
         GENERATE_INFOPLIST_FILE: YES
@@ -70,7 +70,7 @@ targets:
     dependencies:
       - target: FrameRemote
     settings:
-      groups: [iphone]
+      groups: [devices]
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID).uitests
         GENERATE_INFOPLIST_FILE: YES

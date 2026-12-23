@@ -28,8 +28,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
     --can sharp,screen {"can": ["sharp"]}      server changes that not every frame has, each by its word; null (the first state): none,
                                                and no app.id and app.can in /state
                          sharp       /preview.png?w= over 270 (here 540 across at most) and the header X-EO2-Key
-                         large       /thumb?f=webp&s=960 for a piece of type "image": 540 x 960, with the PIN when one is set, "pending" the
-                                     first time. Without it s=960 is not known and the usual 169 x 300 comes
+                         large       /thumb?f=webp&s=960 for a piece of type "image": 540 x 960, "pending" with the thumbnail the first time;
+                                     for the others the thumbnail. With the PIN when one is set. Without it s=960 is not known and the usual 169 x 300 comes
                          coverrow    /cover?shape=row&k0=..k2=: up to three uprights side by side; without it the four keys are missing: 400
                          anyhost     numbers of private networks as Host
                          screen      /control?action=screen&on=1|0; without it on= is not read and the screen turns over
@@ -1844,15 +1844,17 @@ def being_drawn(f, key):
 @route(GET, "/thumb")
 def _thumb(h, f, q):
     p = f.pieces.get(q.get("key"))
-    large = "large" in (f.fake["can"] or []) and p is not None and p["type"] == "image" and q.get("f") == "webp" and q.get("s") == "960"
+    large = "large" in (f.fake["can"] or []) and p is not None and q.get("f") == "webp" and q.get("s") == "960"
     if large and not h.has_pin(f, q):
         return h.pin_required()
+    large = large and p["type"] == "image"      # for the others it is the thumbnail, and no larger one follows
     data = picture_of(p, "" if large else "-s")
     if data is None:
         return h.send(404, "text/plain", "no thumbnail")
     if large and p["key"] not in f.enlarged:    # made when it is asked for the first time
         f.enlarged.add(p["key"])
-        return h.send(200, "image/webp", read_picture("pending.webp"), cache="no-store", extra={"Retry-After": "2", "X-EO2-Thumb": "pending"})
+        small = picture_of(p, "-s") or read_picture("pending.webp")
+        return h.send(200, picture_type(small), small, cache="no-store", extra={"Retry-After": "2", "X-EO2-Thumb": "pending"})
     wait = being_drawn(f, p["key"])
     if wait:
         return h.send(200, "image/webp", read_picture("pending.webp"), cache="no-store",
@@ -2442,12 +2444,14 @@ KINDS = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", "
 def _upload(h, f, q):
     data, ctype = h.body(), h.headers.get("Content-Type") or ""
     once = q.get("once") if "uploadonce" in (f.fake["can"] or []) else None
+    if once and not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", once):
+        raise Refused("once must be 8 to 64 letters, digits, - or _")
     if once and once in f.upload_once:
         h.repeated = True
         return h.json(f.upload_once[once])
     if h.cut and "uploadonce" in (f.fake["can"] or []):
         h.close_connection = True
-        raise Refused("the upload ended early: %d of %s bytes" % (len(data), h.headers["Content-Length"]))
+        raise Refused("the upload was cut before its end: nothing was saved, send it again")
     album, files = q.get("album") or "Uploads", []
     if ctype.lower().startswith("multipart/form-data"):
         fields, files = multipart(data, ctype)

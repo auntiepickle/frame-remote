@@ -18,12 +18,15 @@ extension EnvironmentValues {
 }
 
 extension GeometryProxy {
-    /// Where the screen folds, in the coordinates of this view, with the margins that iOS wants kept clear; empty when nothing folds
-    /// here, and before iOS 27.1. Also while the phone lies flat, when iOS counts the fold as inactive: so nothing jumps when it bends.
-    var folds: [CGRect] {
+    /// Where the screen folds, in the coordinates of this view; empty when nothing folds here, and before iOS 27.1. Also while the phone
+    /// lies flat: iOS counts the fold as inactive then, and gives it only to somebody who asks for those, too.
+    var folds: [Fold] {
         #if !OLD_SDK
         if #available(iOS 27.1, *) {
-            return reservedRegions(kind: .division, options: .includeInactive).map { $0.frame }
+            let bent = reservedRegions(kind: .division).map { $0.frame }
+            return reservedRegions(kind: .division, options: .includeInactive).map {
+                Fold(frame: $0.frame, isActive: bent.contains($0.frame))
+            }
         }
         #endif
         return []
@@ -64,6 +67,12 @@ extension View {
         } else {
             safeAreaInset(edge: .bottom) { if isShown { content() } }
         }
+    }
+
+    /// Search as a button of the bar that opens the field. Before iOS 26 the field stands under the title.
+    @ViewBuilder
+    func smallSearch() -> some View {
+        if #available(iOS 26.0, *) { searchToolbarBehavior(.minimize) } else { self }
     }
 
     /// A large title in the serif of the labels. Before iOS 26 the title is iOS's own letters.

@@ -1,0 +1,40 @@
+import XCTest
+@testable import FrameRemote
+
+final class PagesTests: XCTestCase {
+    private func pages(_ width: CGFloat, _ height: CGFloat, _ folds: Fold..., large: Bool = false) -> Pages {
+        Pages.at(Window(size: CGSize(width: width, height: height), folds: folds), isLargeText: large)
+    }
+
+    func testByTheWindow() {
+        for (width, height) in [(320, 568), (375, 667), (393, 852), (852, 393), (956, 440), (466, 678), (678, 466), (475, 669),
+                                (744, 1133), (600, 834), (819, 900), (820, 599)] {
+            XCTAssertEqual(pages(CGFloat(width), CGFloat(height)), .one, "\(width) x \(height)")
+        }
+        XCTAssertEqual(pages(820, 600), .beside(410, 410))
+        XCTAssertEqual(pages(834, 1210), .beside(417, 417))
+        XCTAssertEqual(pages(1210, 834), .beside(600, 600))
+        XCTAssertEqual(pages(1376, 1032), .beside(600, 600))
+    }
+
+    func testLargeLettersNeedMore() {
+        XCTAssertEqual(pages(999, 800, large: true), .one)
+        XCTAssertEqual(pages(1000, 800, large: true), .beside(500, 500))
+    }
+
+    func testAnUprightFoldIsTheBorderAlsoWhileThePhoneLiesFlat() {
+        let place = CGRect(x: 455, y: 0, width: 41, height: 669)
+        for isActive in [true, false] {
+            XCTAssertEqual(pages(951, 669, Fold(frame: place, isActive: isActive)), .beside(455, 496))
+        }
+        XCTAssertEqual(pages(951, 669, Fold(frame: place, isActive: true), large: true), .beside(455, 496))
+        // At the edge of a window that takes one half of the screen.
+        XCTAssertEqual(pages(475, 669, Fold(frame: CGRect(x: 455, y: 0, width: 20, height: 669), isActive: true)), .one)
+    }
+
+    func testALyingFoldCountsOnlyWhenItIsBent() {
+        let place = CGRect(x: 0, y: 455, width: 669, height: 41)
+        XCTAssertEqual(pages(669, 951, Fold(frame: place, isActive: false)), .one)
+        XCTAssertEqual(pages(669, 951, Fold(frame: place, isActive: true)), .stacked(455, 496))
+    }
+}

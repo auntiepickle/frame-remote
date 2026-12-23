@@ -700,10 +700,11 @@ class BadDays(Case):
             post("/show?seconds=11&key=" + q(OTHER))
             until(current(OTHER))
             self.assertEqual(media()["nextRotationInSeconds"] < 12, word == "showfor")
-            self.assertEqual([post("/upload?once=u1&album=G&name=a.jpg", b"abc").json["saved"] for _ in range(2)],
+            self.assertEqual([post("/upload?once=upload-1&album=G&name=a.jpg", b"abc").json["saved"] for _ in range(2)],
                              [["local:G/a.jpg"], ["local:G/a.jpg" if word == "uploadonce" else "local:G/a-2.jpg"]])
             large = [get("/thumb?f=webp&s=960&key=" + q(FIRST)) for _ in range(2)]
             self.assertEqual([a.headers["X-EO2-Thumb"] for a in large], ["pending" if word == "large" else None, None])
+            self.assertEqual(large[0].body, get("/thumb?f=webp&key=" + q(FIRST)).body)        # the small one, until it is made
             self.assertEqual(large[1].body == get("/file?key=" + q(FIRST)).body, word == "large")
             row = [get("/cover?f=webp&shape=row&" + keys) for keys in ("k0=" + q(FIRST), "k0=%s&k1=%s&k2=%s" % (q(FIRST), q(OTHER), q(FIRST)))]
             self.assertEqual([a.status for a in row], [200, 200] if word == "coverrow" else [400, 400])
@@ -717,6 +718,7 @@ class BadDays(Case):
                 self.assertIs(media()["screenOn"], True)
         fake(reset=True, can=["large"], pin="1234")
         self.refused(get("/thumb?f=webp&s=960&key=" + q(FIRST)), 401)
+        self.refused(get("/thumb?f=webp&s=960&key=" + q("local:Web/weather_board.web.json")), 401)
         self.assertEqual(get("/thumb?f=webp&s=160&key=" + q(FIRST)).status, 200)
         fake(reset=True, can=["sharp"])
         self.assertGreater(len(get("/preview.png?w=1080").body), len(get("/preview.png?w=270").body))
@@ -725,20 +727,27 @@ class BadDays(Case):
         fake(can=None)
         self.assertNotIn("id", get("/state").json["app"])
 
+    def test_an_uploads_id(self):
+        fake(can=["uploadonce"], busy={"path": "/upload", "times": 1})
+        path = "/upload?album=Garden&name=a.jpg&once="
+        self.refused(post(path + "u1", b"a photo"), 503)
+        self.refused(post(path + "u1", b"a photo"), 400)
+        self.assertEqual(post(path + "upload-1", b"a photo").json["saved"], ["local:Garden/a.jpg"])
+
     def test_a_cut_upload(self):
         a = cut_upload("/upload?album=Garden&name=cut.jpg", b"half a photo", 5000)
         self.assertEqual((a["ok"], a["saved"]), (True, ["local:Garden/cut.jpg"]))
         sizes = {f["key"]: f["size"] for a in get("/library.json").json["albums"] for f in a["files"]}
         self.assertEqual(sizes["local:Garden/cut.jpg"], 12)
         fake(can=["uploadonce"])
-        self.assertIs(cut_upload("/upload?album=Garden&name=cut2.jpg&once=u7", b"half a photo", 5000)["ok"], False)
-        self.assertEqual(post("/upload?album=Garden&name=cut2.jpg&once=u7", b"a photo").json["saved"], ["local:Garden/cut2.jpg"])
+        self.assertIs(cut_upload("/upload?album=Garden&name=cut2.jpg&once=upload-7", b"half a photo", 5000)["ok"], False)
+        self.assertEqual(post("/upload?album=Garden&name=cut2.jpg&once=upload-7", b"a photo").json["saved"], ["local:Garden/cut2.jpg"])
 
     def test_a_restart(self):
         fake(can=["uploadonce"])
         cart = get("/arcade/cartridges").json["cartridges"][0]["id"]
         first = get("/control?action=brightness&once=r1").json
-        photo = post("/upload?album=G&name=a.jpg&once=r2", b"abc").json
+        photo = post("/upload?album=G&name=a.jpg&once=upload-2", b"abc").json
         last = get("/control?action=next").json["move"]["id"]
         level = get("/ambient").json["panelBrightness"]
         fake(restart=0.6)
@@ -747,7 +756,7 @@ class BadDays(Case):
         until(lambda: get("/library.json").status == 200)
         self.assertEqual(get("/control?action=brightness&once=r1").json, first)
         self.assertNotEqual(get("/ambient").json["panelBrightness"], level)                 # forgotten: done a second time
-        self.assertEqual(post("/upload?album=G&name=a.jpg&once=r2", b"abc").json, photo)    # kept
+        self.assertEqual(post("/upload?album=G&name=a.jpg&once=upload-2", b"abc").json, photo)    # kept
         self.assertNotEqual(get("/arcade/cartridges").json["cartridges"][0]["id"], cart)
         self.assertGreater(get("/control?action=next").json["move"]["id"], last)
 
@@ -943,7 +952,7 @@ def recorded():
     until(lambda: get("/arcade/play").json["asked"]["state"] == "playing")
     yield "arcade-playing", get("/arcade/play").json
     yield "state-arcade", state()
-    yield "upload", post("/upload?album=Garden&name=photo-20260102-030405-1a2b.jpg&once=f1", b"a photo").json
+    yield "upload", post("/upload?album=Garden&name=photo-20260102-030405-1a2b.jpg&once=upload-1", b"a photo").json
     yield "upload-heic", post("/upload?album=Garden&name=photo.heic", b"a photo").json
     fake(reset=True, game=True)
     yield "state-game", state()

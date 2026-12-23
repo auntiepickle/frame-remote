@@ -338,6 +338,18 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(uploads.count, 2)
     }
 
+    /// The frame says so when the body ended early or stood still for a minute.
+    func testACutPhotoIsSentAgain() async throws {
+        let (book, record) = try makeBook()
+        let frame = PretendFrame([.refused(400, "Cut"), .refused(400, "Cut"), .whole], can: ["uploadonce"], bytes: bytes)
+        let outbox = makeOutbox(frame, book)
+        outbox.add([try makePhoto()], album: "Photos", first: .notNow, frame: record.id)
+        try await waitUntil("saved") { isSaved(outbox.items.first) }
+        XCTAssertEqual(uploads.count, 3)
+        // One photo, one id.
+        XCTAssertEqual(Set(uploads.map { $0.url }).count, 1)
+    }
+
     /// iOS says that the photo is through just while `refresh` asks the frame what became of it.
     func testAnAnswerThatComesWhileTheFrameIsAskedIsNotLost() async throws {
         let (book, record) = try makeBook()
