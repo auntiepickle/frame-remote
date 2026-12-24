@@ -16,6 +16,10 @@ final class AppModel {
     /// What is open over the wall, the last one in front.
     private(set) var way: [Place] = []
     var sheet: Sheet?
+    /// A first frame has just been found: the wall then says once how to see all of the picture.
+    var hasToLearn = false
+    /// Set by the wall, which knows the window.
+    @ObservationIgnored var pagesStandBeside = false
     let pictures: PictureStore
     let outbox: Outbox
 
@@ -123,7 +127,17 @@ final class AppModel {
         way = []
     }
 
+    /// Something was sent to the wall: what covers the picture goes, and what stands beside it stays. Only a panel closes there, for the
+    /// words of the wall stand in its place.
+    func lookAtWall() {
+        guard pagesStandBeside else { return goToWall() }
+        while way.last?.panel != nil { back() }
+    }
+
     // MARK: Frames
+
+    /// Those that this phone knows besides the one in use.
+    var others: [FrameRecord] { book.frames.filter { $0.id != store?.record.id } }
 
     /// Also for a frame that is known already, with a new address for example.
     func use(_ record: FrameRecord, pin: String?) {
@@ -209,6 +223,9 @@ final class AppModel {
         }
         switch arguments.open {
         case .collection?: go(to: .collection)
+        case .storage?, .hanging?:
+            go(to: .collection)
+            open(arguments.open == .storage ? .storage : .hanging)
         case .games?: go(to: .games)
         case .frame?: go(to: .frame)
         case .sending?: sheet = .sending([])

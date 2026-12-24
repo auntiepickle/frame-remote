@@ -36,7 +36,8 @@ struct FindPage: Equatable {
 /// The steps as words. Plain functions of what they are given.
 enum FindWords {
     static let typeIt = "Type its address"
-    static let twice = "Press the button on top of the frame twice."
+    /// Two slow ones only turn the screen off and on again.
+    static let twice = "Press the button on top of the frame twice, quickly."
 
     /// `isFirst`: no frame is in use yet. `device`: "iPhone" or "iPad".
     static func page(_ flow: FindFlow, isFirst: Bool, device: String) -> FindPage {
@@ -120,7 +121,8 @@ enum FindWords {
 
     static let pin = "Enter the frame's PIN"
     static let noOne = "No one knows the PIN"
-    static let remove = "Hold the button on top of the frame for 10 seconds. That removes the PIN for everyone."
+    /// Whoever lets go after 5 to 10 seconds starts the frame again, and the PIN stays: so it says when.
+    static let remove = "Hold the button on top of the frame for 10 seconds, until it says “PIN removed”. That removes it for everyone."
 
     /// Below the digits.
     static func line(_ entry: PinEntry) -> String? {

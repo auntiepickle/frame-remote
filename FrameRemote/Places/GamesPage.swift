@@ -1,14 +1,239 @@
 import SwiftUI
 
-/// What the frame can play by itself.
+/// What the frame can play by itself: the drawn games as pictures, and below them its cartridges.
 struct GamesPage: View {
     let store: FrameStore
     let room: PlaceRoom
+    @State private var arcade = GamesArcade()
+    @State private var reading = GalleryReading()
+    @Environment(\.dynamicTypeSize) private var letters
+
+    private static let empty = "No games on this frame."
+
+    /// When the cartridges are read.
+    private struct Wish: Equatable {
+        var isFresh: Bool
+        var hasCabinet: Bool
+        var tries: Int
+    }
+
+    /// When the frame is asked which of them plays.
+    private struct Watch: Equatable {
+        var isFresh: Bool
+        var isRead: Bool
+        var key: PieceKey?
+    }
 
     var body: some View {
+        // The piece that holds the cartridges is no game of its own: they stand in its place.
+        let games = store.games, drawn = games.filter { !$0.holdsCartridges }, hasCabinet = drawn.count < games.count
+        let now = arcade.moment(store), isFresh = store.link == .fresh
         ScrollView {
-            PageTitle(Place.games.title, room).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitle(Place.games.title, room)
+                Text("The frame plays. You watch.")
+                    .font(Styles.second)
+                    .foregroundStyle(Colors.faint)
+                    .padding(.leading, room.side)
+                    .padding(.trailing, room.trailing + 8)
+                if games.isEmpty {
+                    GalleryNote(kind: .of(store.link, hasLists: store.listsAt != nil, hasFailed: reading.hasFailed,
+                                          empty: GamesPage.empty)) { reading.tries += 1 }
+                } else {
+                    if !drawn.isEmpty { grid(drawn, now) }
+                    if hasCabinet { cartridges(now, isAlone: drawn.isEmpty) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentMargins(.bottom, room.foot, for: .scrollContent)
+        .readsLists(store, $reading)
+        .task(id: Wish(isFresh: isFresh, hasCabinet: hasCabinet, tries: arcade.tries)) {
+            if isFresh, hasCabinet { await arcade.read(store) }
+        }
+        .task(id: Watch(isFresh: isFresh, isRead: arcade.cartridges != nil, key: store.state?.media?.current?.key)) {
+            if isFresh, arcade.cartridges != nil { await arcade.watch(store) }
+        }
+    }
+
+    // MARK: Drawn games
+
+    private func grid(_ games: [Piece], _ now: GamesNow) -> some View {
+        // With the largest letters one below the other, its words at the right of its picture.
+        let count = letters.isAccessibilitySize ? 1 : GamesGrid.columns(in: room.width - 2 * room.side)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: GamesGrid.gap, alignment: .top), count: count)
+        // All buttons of a row stand at the same height.
+        let hasLongName = games.contains { ($0.title ?? "").count > 12 }
+        return LazyVGrid(columns: columns, spacing: 22) {
+            ForEach(games) { piece in
+                GamesTile(store: store, piece: piece, step: now.step(of: piece), isWhole: room.isWhole, hasLongName: hasLongName)
+            }
+        }
+        .padding(.top, room.isWhole ? 20 : 12)
+        .padding(.horizontal, room.side)
+    }
+
+    // MARK: Cartridges
+
+    /// `isAlone`: there are no other games.
+    @ViewBuilder private func cartridges(_ now: GamesNow, isAlone: Bool) -> some View {
+        if let all = arcade.cartridges, !all.isEmpty || !isAlone {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(GamesShelf.shelves(all).enumerated()), id: \.offset) { _, shelf in
+                    if !shelf.name.isEmpty {
+                        Text(shelf.name)
+                            .font(.title3.weight(.bold))
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.top, room.isWhole ? 26 : 20)
+                            .padding(.bottom, 8)
+                    }
+                    // Two may have the same name and neither an id.
+                    ForEach(Array(shelf.cartridges.enumerated()), id: \.offset) { index, cartridge in
+                        GamesRow(cartridge: cartridge, step: now.step(of: cartridge), words: now.words(for: cartridge), link: store.link,
+                                 isOff: now.isOff, isFirst: index == 0) { arcade.play(cartridge, store) }
+                    }
+                }
+            }
+            .padding(.horizontal, room.side)
+        } else {
+            GalleryNote(kind: .of(store.link, hasLists: arcade.cartridges != nil, hasFailed: arcade.hasFailed,
+                                  empty: GamesPage.empty)) { arcade.readAgain() }
+        }
+    }
+}
+
+/// A drawn game. Its picture opens it, as in a gallery.
+private struct GamesTile: View {
+    let store: FrameStore
+    let piece: Piece
+    let step: GamesStep
+    let isWhole: Bool
+    let hasLongName: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var letters
+
+    var body: some View {
+        let deeds = GalleryDeeds(store: store, piece: piece, isWhole: isWhole, model: model), name = deeds.name.title
+        let form = RoundedRectangle(cornerRadius: 6, style: .continuous), isLarge = letters.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        layout {
+            Button { model.open(.piece(piece.key)) } label: {
+                GalleryPicture(refs: GalleryCover.refs(nil, piece, can: store.can, isSparing: model.sparesData))
+                    .aspectRatio(9 / 16, contentMode: .fit)
+                    .clipShape(form)
+                    .contentShape(form)
+            }
+            .buttonStyle(Pressed())
+            .frame(maxWidth: isLarge ? 120 : .infinity)
+            .accessibilityLabel(name)
+            .accessibilityIdentifier("game.\(piece.key)")
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .font(Styles.button)
+                    .lineLimit(isLarge ? 4 : 2, reservesSpace: hasLongName && !isLarge)
+                    .minimumScaleFactor(0.85)
+                Text("Plays itself").font(Styles.second).foregroundStyle(Colors.faint)
+                GamesSign(step: step, name: name, link: store.link, isNarrow: true) { deeds.hang() }
+                    .padding(.top, 10)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct GamesRow: View {
+    let cartridge: Cartridge
+    let step: GamesStep
+    let words: String?
+    let link: LinkState
+    let isOff: Bool
+    let isFirst: Bool
+    let play: () -> Void
+    @Environment(\.dynamicTypeSize) private var letters
+
+    var body: some View {
+        let isLarge = letters.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cartridge.title).font(Styles.button).lineLimit(isLarge ? 5 : 2)
+                if let words { Text(words).font(Styles.second).foregroundStyle(Colors.faint) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if step != .nothing {
+                ZStack(alignment: isLarge ? .leading : .trailing) {
+                    // The wider of the two keeps its room, and so the name beside it never moves.
+                    Group {
+                        GamesSign(step: .play(PieceStep.title(isGame: true, isOff: isOff)), name: "", link: link) {}
+                        GamesSign(step: .asking, name: "", link: link) {}
+                    }
+                    .hidden()
+                    .accessibilityHidden(true)
+                    GamesSign(step: step, name: cartridge.title, link: link, play: play)
+                }
+                .fixedSize(horizontal: !isLarge, vertical: false)
+            }
+        }
+        .padding(.vertical, 10)
+        .frame(minHeight: 66)
+        .overlay(alignment: .top) { if !isFirst { Colors.line.frame(height: 1) } }
+    }
+}
+
+/// The button of a game, or what has become of it, in the same place.
+private struct GamesSign: View {
+    let step: GamesStep
+    let name: String
+    let link: LinkState
+    /// Below a picture and as wide as that: there is no room for a symbol.
+    var isNarrow = false
+    let play: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var isReduced
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            switch step {
+            case .nothing:
+                EmptyView()
+            case .play(let title):
+                Button(action: play) { key(title) }
+                    .buttonStyle(Pressed())
+                    .pale(link)
+                    .accessibilityLabel("\(title), \(name)")
+                    .accessibilityIdentifier("game.\(name).play")
+            case .asking:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).tint(Colors.ink)
+                    Text("Asking the frame…").lineLimit(2).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(Colors.faint)
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("game.\(name).asking")
+            case .hangs:
+                GalleryMark()
+                    .frame(minHeight: 44)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("game.\(name).wall")
+            }
+        }
+        .font(isNarrow ? Styles.small : Styles.second.weight(.semibold))
+        .animation(Motion.words(isReduced), value: step)
+    }
+
+    private func key(_ title: String) -> some View {
+        HStack(spacing: 7) {
+            if !isNarrow { Image(systemName: Symbols.play).imageScale(.small).accessibilityHidden(true) }
+            // "Turn on and play" takes two lines below a picture.
+            Text(title).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+        }
+        .foregroundStyle(Colors.ink)
+        .padding(.horizontal, isNarrow ? 6 : 15)
+        .padding(.vertical, 4)
+        .frame(maxWidth: isNarrow ? .infinity : nil, minHeight: 44)
+        .background(Colors.fill, in: .rect(cornerRadius: 22, style: .continuous))
+        .contentShape(.rect)
     }
 }

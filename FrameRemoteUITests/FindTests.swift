@@ -32,6 +32,10 @@ final class FindTests: XCTestCase {
 
         app.buttons["Yes"].tap()
         waitForWall(app)
+        // Where the picture fills the screen, and is cut by that.
+        if !app.buttons["action.less"].exists {
+            XCTAssertTrue(app.staticTexts["wall.line"].firstMatch.label.hasPrefix("Tap the picture"))
+        }
         take("find-wall", app)
     }
 

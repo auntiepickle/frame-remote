@@ -55,6 +55,31 @@ struct WallLabel: View {
     }
 }
 
+/// What else there is about the piece, where it has room beside the picture.
+struct WallDetails: View {
+    let store: FrameStore
+    let piece: WallPiece
+    @Environment(\.accessibilityReduceMotion) private var isReduced
+
+    var body: some View {
+        ScrollView {
+            ZStack(alignment: .topLeading) {
+                PieceDetails(store: store, piece: piece).padding(.bottom, 16).id(piece.key).transition(.opacity)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        // Words that go on below are seen to do so.
+        .mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+            }
+        }
+        .animation(Motion.words(isReduced), value: piece.key)
+    }
+}
+
 /// One thing is said, with at most one button.
 struct TimeLine: View {
     let line: WallLine

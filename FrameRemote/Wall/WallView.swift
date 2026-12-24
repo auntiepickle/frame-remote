@@ -32,6 +32,8 @@ struct WallSurface: View {
     @State var screen = WallScreen()
     @State var isTouched = false
     @State private var measure: WallMeasure?
+    /// The last tap on the picture.
+    @State private var steppedAt = Date.distantPast
     /// Not 1: iOS rounds what it scales to whole dots.
     @ScaledMetric(relativeTo: .subheadline) private var hundred: CGFloat = 100
 
@@ -51,6 +53,18 @@ struct WallSurface: View {
                 // What cannot be seen cannot be found by a tap on the picture.
                 if isSpoken { isTouched = true }
             }
+            .onChange(of: places.map { $0.page != $0.content } ?? false, initial: true) { _, isBeside in model.pagesStandBeside = isBeside }
+            .onChange(of: canTell(places), initial: true) { _, isNow in
+                guard isNow else { return }
+                model.hasToLearn = false
+                screen.say(.tip)
+            }
+    }
+
+    /// Whether the picture lies there cut and quiet for the first time, and somebody can be told how to see all of it.
+    private func canTell(_ places: WallPlaces?) -> Bool {
+        guard model.hasToLearn, let places, places.canRest, places.wall == places.content else { return false }
+        return !isTouched && !isOpen && !isOff && model.sheet == nil && store.link == .fresh && screen.image != nil
     }
 
     private func whole(_ places: WallPlaces?) -> some View {
@@ -85,9 +99,17 @@ struct WallSurface: View {
 
     private var isOpen: Bool { !model.way.isEmpty }
 
+    private func way(_ places: WallPlaces) -> [Place] { Place.shown(model.way, hasPlaceForPage: places.hasPlaceForPage) }
+
+    /// The button of the row that is on.
+    private func first(_ places: WallPlaces) -> Place? {
+        if let first = model.way.first, Place.first.contains(first) { return first }
+        return way(places).first
+    }
+
     /// Whether the last page is to be seen: a panel takes its place where there is no room for both.
     private func hasPage(_ places: WallPlaces) -> Bool {
-        guard model.way.contains(where: { $0.panel == nil }) else { return false }
+        guard way(places).contains(where: { $0.panel == nil }) else { return false }
         return places.panel.map { !$0.intersects(places.page) } ?? true
     }
 
@@ -102,6 +124,8 @@ struct WallSurface: View {
 
     /// The picture steps back, or fills the screen again.
     private func touch(_ isTouched: Bool) {
+        model.hasToLearn = false
+        if screen.answer?.kind == .tip { screen.forgetAnswer() }
         withAnimation(Motion.place(isReduced)) { self.isTouched = isTouched }
     }
 
@@ -122,7 +146,7 @@ struct WallSurface: View {
         .accessibilityHidden(isHidden)
         pages(places)
         GlassTogether(spacing: 4) {
-            WallRow(places: Place.first, open: model.way.first, deeds: deeds(for: screen.piece),
+            WallRow(places: Place.first, open: first(places), deeds: deeds(for: screen.piece),
                     hasArrows: columnEdge == nil && !isHidden) { model.go(to: $0) }
         }
         .at(places.row)
@@ -151,7 +175,7 @@ struct WallSurface: View {
             .accessibilityElement()
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(places.canRest ? [.isImage, .isButton] : .isImage)
-            .accessibilityHint(!places.canRest ? "" : isTouched || isOpen ? "Fills the screen" : "Shows what you can do")
+            .accessibilityHint(!places.canRest ? "" : isTouched || isOpen ? "Fills the screen" : "Shows all of it, and what you can do")
             // Not by a tap in its middle: the button that turns the screen on stands there.
             .accessibilityAction { step(places) }
             .accessibilityIdentifier("wall.picture")
@@ -176,7 +200,9 @@ struct WallSurface: View {
 
     /// A tap on the picture.
     private func step(_ places: WallPlaces) {
-        guard places.canRest else { return }
+        // The second half of a double tap would undo the first.
+        guard places.canRest, steppedAt.timeIntervalSinceNow < -0.35 else { return }
+        steppedAt = Date()
         if isOpen { fill() } else { touch(!isTouched) }
     }
 
@@ -192,11 +218,12 @@ struct WallSurface: View {
             SmallLine(title: piece.title, time: WallWords.small(now)).at(small).transition(fading)
         }
         if let label = places.label, !isTaken(label, places) {
-            // What only comes next has no page of its own yet.
-            let hasMore = screen.coming == nil && screen.piece != nil
-            WallLabel(piece: piece, line: line, isTight: places.isTight, open: hasMore ? { openPiece() } : nil) { act($0) }
+            WallLabel(piece: piece, line: line, isTight: places.isTight, open: places.details == nil ? opening(piece) : nil) { act($0) }
                 .at(label)
                 .transition(fading)
+        }
+        if let details = places.details, let piece, !isTaken(details, places) {
+            WallDetails(store: store, piece: piece).at(details).transition(fading)
         }
         GlassTogether(spacing: 4) {
             ZStack(alignment: .topLeading) {
@@ -205,7 +232,9 @@ struct WallSurface: View {
                     WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(fading)
                 }
                 if let list = places.list, !isTaken(list, places) {
-                    WallList(piece: piece, line: line, deeds: deeds(for: screen.piece)) { act($0) }.at(list).transition(fading)
+                    WallList(piece: piece, line: line, deeds: deeds(for: screen.piece), open: opening(piece)) { act($0) }
+                        .at(list)
+                        .transition(fading)
                 }
                 if let corner = places.fill {
                     RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
@@ -220,19 +249,24 @@ struct WallSurface: View {
         }
     }
 
-    private func openPiece() {
-        if let piece = screen.piece { model.open(.piece(piece.key)) }
+    /// The panel of the piece whose name is shown, also when it is only on its way.
+    private func opening(_ piece: WallPiece?) -> (() -> Void)? {
+        guard let piece else { return nil }
+        return { model.open(.piece(piece.key)) }
     }
 
     /// The pages lie over each other, and each stays as it was left while another is in front.
     @ViewBuilder private func pages(_ places: WallPlaces) -> some View {
-        let open = model.way.enumerated().filter { $0.element.panel == nil }.map { OpenPage(at: $0.offset, place: $0.element) }
+        let open = way(places).enumerated().filter { $0.element.panel == nil }.map { OpenPage(at: $0.offset, place: $0.element) }
         let isShown = hasPage(places), isWhole = places.page == places.content
+        let top: CGFloat = isWhole ? max(20, measure?.safe.top ?? 0) : 0
+        let foot: CGFloat = places.hasPlaceForPage ? 28 : max(0, places.page.maxY - places.row.minY + 8)
+        let band: CGFloat = isWhole ? 130 : places.hasPlaceForPage ? 150 : 132
+        let hasDone = !places.hasPlaceForPage || open.first?.place != .collection
         ForEach(open) { page in
             let isFront = isShown && page == open.last
             PlacePage(store: store, place: page.place, isWhole: isWhole, width: places.page.width,
-                      top: isWhole ? max(20, measure?.safe.top ?? 0) : 0, foot: max(0, places.page.maxY - places.row.minY + 8),
-                      isFirst: page == open.first, hasDone: columnEdge == nil,
+                      top: top, foot: foot, isFirst: page == open.first, hasButtons: columnEdge == nil, hasDone: hasDone, band: band,
                       back: { model.back() }, done: { model.goToWall() })
                 .at(places.page)
                 .opacity(isFront ? 1 : 0)
@@ -244,7 +278,7 @@ struct WallSurface: View {
 
     /// Over a page, where neither label nor capsule is to be seen. A panel says it by itself.
     @ViewBuilder private func said(_ line: WallLine, _ places: WallPlaces) -> some View {
-        let hasNoLabel = places.label.map { isTaken($0, places) } ?? true
+        let hasNoLabel = (places.label ?? places.list).map { isTaken($0, places) } ?? true
         if places.panel == nil, hasPage(places), hasNoLabel || isCovered(places), let short = line.short {
             GlassTogether(spacing: 4) {
                 WallCapsule(line: line, text: short) { act($0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -263,15 +297,18 @@ struct WallSurface: View {
     private func columnItems(_ places: WallPlaces?) -> [BarItem] {
         guard let places else { return [] }
         var items: [BarItem] = []
-        if hasPage(places) {
+        if hasPage(places), !model.way.isEmpty {
             items.append(BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { model.goToWall() })
+            if model.way.count > 1 {
+                items.append(BarItem(title: Words.back, symbol: Symbols.previous, place: .pinned) { model.back() })
+            }
         } else if places.canRest, isTouched || isOpen {
             items.append(BarItem(title: "Fill the screen", symbol: Symbols.whole, place: .pinned) { fill() })
         }
         if isCovered(places) { return items }
         let deeds = self.deeds(for: screen.piece)
         return items + [
-            BarItem(title: Words.previous, symbol: Symbols.previous, isEnabled: deeds.canGoBack || deeds.isLost, act: deeds.previous),
+            BarItem(title: Words.previous, symbol: Symbols.previous, isEnabled: !deeds.hasNothingBefore, act: deeds.previous),
             BarItem(title: Words.next, symbol: Symbols.next, isImportant: true, act: deeds.next)
         ]
     }

@@ -71,6 +71,8 @@ struct FrameState: Codable, Sendable {
         @Soft var less: Bool? = nil
         @Soft var hidden: Bool? = nil
         @Soft var hold: Hold? = nil
+        /// "piece": somebody has set it; "scene": the piece brings it along.
+        @Soft var holdSource: String? = nil
         @Soft var holdText: String? = nil
         @Soft var whenText: String? = nil
         @Soft var credit: Credit? = nil

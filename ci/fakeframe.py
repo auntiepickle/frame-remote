@@ -989,6 +989,21 @@ class Frame:
         going = self.move if self.move and self.move["end"] is None else self.coming
         return going["to"] if going else self.pos
 
+    def next_coming(self):
+        """Whether the piece of a Next is still being made ready. Previous then keeps the one that hangs."""
+        m = self.move
+        return m is not None and m["end"] is None and m["action"] == "next" and self.current is not None and m["key"] != self.current
+
+    def stay(self):
+        """Previous while the piece of a Next is being made ready: that one has not had its turn, and comes next."""
+        m = self.move
+        if m["to"] is None and m["key"] is not None:
+            self.queue.insert(0, m["key"])
+            self.shown_round.discard(m["key"])
+        told = self.ask_move("previous", self.current, self.pos)
+        self.move["stays"] = not self.pieces[self.current].get("games")     # (a game that was told to leave starts a new run)
+        return told
+
     def up_next(self):
         """(key, "history" | "rotation") of what Next would show."""
         at = self.at()
@@ -1099,6 +1114,9 @@ class Frame:
         if m is not None and m["end"] is None and m["state"] == "asked" and now - m["at"] >= (LATER_S if m["action"] == "clear" else ASK_S):
             if m["action"] == "clear" or m["key"] is None:
                 self.end_move("up" if m["key"] else "over")
+            elif m.get("stays"):
+                self.up_since, self.next_at = now, now + self.hold_seconds()
+                self.end_move("up")
             else:
                 m["state"] = "building"
                 if m["cartridge"]:
@@ -1386,7 +1404,7 @@ class Documents:
         key, source = f.up_next()
         o["upNext"] = dict(f.brief(key), galleryName=f.gallery_of(key) or f.pieces[key]["album"], source=source,
                            medium=f.medium(f.pieces[key])) if key in f.pieces else None
-        o["history"] = {"back": max(0, f.pos), "forward": max(0, len(f.seen) - 1 - f.pos)}
+        o["history"] = {"back": max(0, f.pos + (1 if f.next_coming() else 0)), "forward": max(0, len(f.seen) - 1 - f.pos)}
         if f.fake["notice"]:
             o["notice"] = dict(f.fake["notice"])
         if p is not None:
@@ -2031,6 +2049,8 @@ def control(f, action, q):
         key, to = f.take_next()
         return True, f.ask_move("next", key, to)
     if action in ("previous", "prev", "back"):
+        if f.next_coming():
+            return True, f.stay()
         at = f.at()
         to = f.pos if at is None else at - 1    # (from a piece on its way back to the one that hangs)
         if to < 0 or not f.seen:

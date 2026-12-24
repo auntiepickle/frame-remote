@@ -13,15 +13,15 @@ struct WallRow: View {
         HStack(spacing: 7) {
             if hasArrows {
                 RoundButton(Words.previous, Symbols.previous) { deeds.previous() }
-                    .disabled(!deeds.canGoBack && !deeds.isLost)
-                    .opacity(deeds.isLost ? 0.45 : 1)
+                    .disabled(deeds.hasNothingBefore)
+                    .opacity(deeds.arrows)
                     .accessibilityIdentifier("action.previous")
                     .transition(.opacity)
             }
             bar
             if hasArrows {
                 RoundButton(Words.next, Symbols.next) { deeds.next() }
-                    .opacity(deeds.isLost ? 0.45 : 1)
+                    .opacity(deeds.arrows)
                     .accessibilityIdentifier("action.next")
                     .transition(.opacity)
             }

@@ -331,6 +331,22 @@ final class FrameStoreTests: XCTestCase {
         XCTAssertEqual(Set(script.calls("control")).count, 3, "Each has its own once")
     }
 
+    /// The frame counts from the piece that is coming, and says so as soon as it gets that one ready.
+    func testASecondNextGoesOnFromThePieceThatIsComing() async throws {
+        let store = try await makeFreshStore()
+        store.pace = .none
+        script.move = FrameState.Move(id: 7, key: "local:A/b.png", title: "B")
+        store.next()
+        try await until("answered") { store.going?.step == .onItsWay }
+        script.state.media?.move = FrameState.Move(id: 7, key: "local:A/b.png", title: "B", state: .building)
+        script.state.media?.upNext = FrameState.Brief(key: "local:A/c.png", title: "C")
+        try await nextState(store, after: 0.5)
+        store.next()
+        XCTAssertEqual(store.going, Going(key: "local:A/c.png", title: "C", step: .asking))
+        store.next()
+        XCTAssertEqual(store.going, Going(key: nil, title: nil, step: .asking), "What the third one brings, nobody has said")
+    }
+
     func testALostNextGoesAgainWithTheSameOnce() async throws {
         let store = try await makeFreshStore()
         script.errors["control"] = [.noAnswer]
@@ -348,6 +364,49 @@ final class FrameStoreTests: XCTestCase {
         store.previous()
         try await until("refused") { store.notice != nil }
         XCTAssertEqual(store.notice?.text, "There is nothing before this one.")
+    }
+
+    /// The piece of a Next is still being made ready: Previous keeps the one that hangs, and brings that one next.
+    func testPreviousWhileTheNextOneIsMadeReady() async throws {
+        let store = try await makeFreshStore()
+        store.pace = .none
+        script.state.media?.history = FrameState.History(back: 0, forward: 0)
+        script.move = FrameState.Move(id: 7, key: "local:A/b.png", title: "B")
+        store.next()
+        try await until("answered") { store.going?.step == .onItsWay }
+        script.state.media?.move = FrameState.Move(id: 7, action: "next", key: "local:A/b.png", title: "B", state: .building)
+        script.state.media?.upNext = FrameState.Brief(key: "local:A/c.png", title: "C")
+        script.state.media?.history = FrameState.History(back: 1, forward: 0)
+        try await nextState(store, after: 0.5)
+        XCTAssertEqual(store.state?.media?.history?.back, 1, "So Previous is offered, with nothing before the one that hangs")
+
+        script.move = FrameState.Move(id: 8, key: key, title: "A")
+        store.previous()
+        try await until("answered again") { store.going?.key == key }
+        script.state.media?.move = FrameState.Move(id: 8, action: "previous", key: key, title: "A", state: .up)
+        script.state.media?.upNext = FrameState.Brief(key: "local:A/b.png", title: "B")
+        try await nextState(store, after: 0.5)
+        XCTAssertNil(store.going)
+        XCTAssertNil(store.notice)
+        XCTAssertEqual(store.state?.media?.current?.key, key)
+
+        store.next()
+        XCTAssertEqual(store.going, Going(key: "local:A/b.png", title: "B", step: .asking))
+    }
+
+    /// A game was told to leave, and starts a new run: it is made ready while it hangs.
+    func testAGameThatStaysIsMadeReadyAnew() async throws {
+        let store = try await makeFreshStore()
+        store.pace = .none
+        script.move = FrameState.Move(id: 8, key: key, title: "A")
+        store.previous()
+        try await until("answered") { store.going?.key == key }
+        script.state.media?.move = FrameState.Move(id: 8, action: "previous", key: key, title: "A", state: .building)
+        try await nextState(store, after: 0.5)
+        XCTAssertEqual(store.going?.step, .gettingReady(progress: nil, remaining: nil, soFar: 0))
+        script.state.media?.move = FrameState.Move(id: 8, action: "previous", key: key, title: "A", state: .up)
+        try await nextState(store, after: 1.5)
+        XCTAssertNil(store.going)
     }
 
     func testAMoveIsFollowedToItsEnd() async throws {
@@ -426,6 +485,97 @@ final class FrameStoreTests: XCTestCase {
         XCTAssertEqual(store.hanging, ["One"])
         XCTAssertNil(store.formerWall)
         try await until("sent") { script.calls("hang").count == 2 }
+    }
+
+    // MARK: Put back brings the piece back as well
+
+    /// "Two" hangs instead of "One", and the frame has gone on from `key` to another piece.
+    private func makeStoreAfterHang() async throws -> FrameStore {
+        let store = try await makeFreshStore()
+        store.pace = .none
+        store.hang(only: "Two")
+        try await until("hung") { !store.isWaiting(.hang) }
+        script.state.media?.playlist?.selected = ["Two"]
+        script.state.media?.current = FrameState.Current(key: "local:B/x.png", title: "X")
+        try await nextState(store, after: 1)
+        return store
+    }
+
+    private var hangsAndShows: [String] { script.log.filter { $0.hasPrefix("hang") || $0.hasPrefix("show") } }
+
+    /// Put back, and then nothing but the galleries, without a word. `isAsked`: only the frame knows that the piece must not come.
+    private func putsBackOnlyTheGalleries(_ store: FrameStore, _ hangs: [String], isAsked: Bool = true, line: UInt = #line) async throws {
+        let shows = script.calls("show").count, states = script.calls("state").count
+        store.putFormerWallBack()
+        try await until("the galleries are back") { !store.isWaiting(.hang) }
+        if isAsked { try await until("asked what hangs") { script.calls("state").count > states } }
+        for _ in 0..<5 { await calm() }
+        XCTAssertEqual(script.calls("hang"), hangs, line: line)
+        XCTAssertEqual(script.calls("show").count, shows, line: line)
+        XCTAssertNil(store.notice, line: line)
+    }
+
+    func testPutBackHangsTheGalleriesFirstAndThenThePiece() async throws {
+        let store = try await makeStoreAfterHang()
+        script.move = FrameState.Move(id: 7, key: key, title: "A")
+        store.putFormerWallBack()
+        XCTAssertNil(store.going, "Nothing is promised before the frame has been asked")
+        try await until("the piece is on its way") { store.going?.step == .onItsWay }
+        XCTAssertEqual(hangsAndShows, ["hang Two", "hang One", "show " + key])
+        XCTAssertEqual(store.going?.key, key)
+    }
+
+    func testBehindADarkScreenOnlyTheGalleriesComeBack() async throws {
+        let store = try await makeStoreAfterHang()
+        script.state.media?.screenOn = false
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang One"])
+    }
+
+    func testThePieceThatStillHangsIsNotHungAgain() async throws {
+        let store = try await makeStoreAfterHang()
+        script.state.media?.current = FrameState.Current(key: key, title: "A")
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang One"])
+    }
+
+    func testAfterNextThePieceStaysAway() async throws {
+        let store = try await makeStoreAfterHang()
+        store.next()
+        try await until("sent") { store.going == nil }
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang One"], isAsked: false)
+    }
+
+    func testAfterPreviousThePieceStaysAway() async throws {
+        let store = try await makeStoreAfterHang()
+        store.previous()
+        try await until("sent") { store.going == nil }
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang One"], isAsked: false)
+    }
+
+    func testAfterAnotherHangThePieceStaysAway() async throws {
+        let store = try await makeStoreAfterHang()
+        script.errors["hang"] = [.refused(status: 200, message: "No")]
+        store.hang(only: "Three")
+        try await until("refused") { store.notice != nil }
+        store.notice = nil
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang Three", "hang One"], isAsked: false)
+    }
+
+    /// Somebody has tapped Next on another phone, or on the frame itself.
+    func testAfterAWishFromElsewhereThePieceStaysAway() async throws {
+        let store = try await makeStoreAfterHang()
+        script.state.media?.move = FrameState.Move(id: 9, key: "local:B/y.png", state: .up)
+        try await putsBackOnlyTheGalleries(store, ["hang Two", "hang One"])
+    }
+
+    func testAPieceThatDoesNotComeBackIsNotWorthAWord() async throws {
+        let store = try await makeStoreAfterHang()
+        script.errors["show"] = [.refused(status: 200, message: "No")]
+        store.putFormerWallBack()
+        try await until("asked for") { !script.calls("show").isEmpty }
+        try await until("given up") { store.going == nil }
+        XCTAssertNil(store.notice)
+        XCTAssertNil(store.formerWall)
+        XCTAssertEqual(store.hanging, ["One"], "The galleries are back all the same")
     }
 
     func testARefusedHangKeepsTheFormerWall() async throws {

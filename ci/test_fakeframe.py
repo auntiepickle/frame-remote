@@ -449,6 +449,32 @@ class Changes(Case):
         self.assertEqual(media()["upNext"]["key"], move["key"])
         self.assertEqual(media()["upNext"]["source"], "history")
 
+    def test_previous_while_next_is_being_made_ready(self):
+        """The piece that hangs stays, and the last one that was asked for comes next."""
+        fake(build=30)
+        self.assertEqual(media()["history"]["back"], 0)
+        get("/control?action=next")
+        second = get("/control?action=next").json["move"]["key"]
+        until(lambda: media()["move"]["state"] == "building")
+        self.assertEqual((media()["current"]["key"], media()["history"]["back"]), (FIRST, 1))
+        a = get("/control?action=previous").json
+        self.assertEqual((a["ok"], a["fired"], a["move"]["key"]), (True, True, FIRST))
+        until(lambda: media()["move"]["state"] == "up")
+        now = media()
+        self.assertEqual((now["move"]["id"], now["move"]["key"], now["current"]["key"]), (a["move"]["id"], FIRST, FIRST))
+        self.assertEqual((now["upNext"]["key"], now["history"]["back"]), (second, 0))
+        self.assertFalse(get("/control?action=previous").json["fired"])
+
+    def test_a_game_that_stays_starts_anew(self):
+        fake(game=True, build=0.6)
+        game = media()["current"]["key"]
+        get("/control?action=next")
+        self.assertEqual(get("/control?action=previous").json["move"]["key"], game)
+        until(lambda: media()["move"]["state"] == "building")
+        self.assertEqual((media()["move"]["key"], media()["current"]["key"]), (game, game))
+        until(lambda: media()["move"]["state"] == "up")
+        self.assertEqual(media()["current"]["key"], game)
+
     def test_the_same_tap_twice_moves_once(self):
         a = get("/control?action=next&once=abc").json
         self.assertEqual(get("/control?action=next&once=abc").json, a)

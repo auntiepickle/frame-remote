@@ -10,7 +10,13 @@ struct WallPiece: Equatable {
 
 /// What the screen itself says after a tap that went well.
 struct WallAnswer: Equatable {
-    enum Kind: Equatable { case more, less, takenDown(WallPiece) }
+    enum Kind: Equatable {
+        case more, less, takenDown(WallPiece)
+        /// Next or Previous, while the frame's screen is off: that changes nothing that anybody could see.
+        case screenOff
+        /// Once, on the first wall of all.
+        case tip
+    }
     var kind: Kind
     /// Said for the first seconds, or until the next piece hangs. After that only where words are shown anyway.
     var isNew = true
@@ -41,7 +47,9 @@ struct WallNow {
 /// The line of time: one thing, and at most one button.
 struct WallLine: Equatable {
     enum Mark { case none, wait, arrived, lost }
-    enum Act: Equatable { case tryAgain, failure, putBack(PieceKey), takeNoteDown, dismissMusic, unlock, settings, find, collection }
+    enum Act: Equatable {
+        case tryAgain, failure, putBack(PieceKey), takeNoteDown, dismissMusic, unlock, settings, find, collection, turnOn
+    }
 
     var text: String
     /// The same on the capsule at rest. nil: at rest there is nothing that has to be said.
@@ -105,7 +113,7 @@ enum WallWords {
         // What was taken down stands before what comes next, or its button would come too late.
         if let line = now.answer.flatMap({ takenDown($0, isGoing: now.going != nil) }) { return line }
         if let going = now.going { return line(for: going) }
-        if let answer = now.answer { return line(for: answer, now) }
+        if let answer = now.answer, let line = line(for: answer, now) { return line }
         if now.state == nil || now.link == .asking {
             // What the phone remembers of the last time says nothing about now.
             return WallLine(text: looking, short: now.isSlow ? looking : nil, mark: .wait)
@@ -174,10 +182,16 @@ enum WallWords {
                         spoken: "\(Words.putBack) \(piece.title)", act: .putBack(piece.key))
     }
 
-    private static func line(for answer: WallAnswer, _ now: WallNow) -> WallLine {
+    /// nil: that is over.
+    private static func line(for answer: WallAnswer, _ now: WallNow) -> WallLine? {
         let isInOrder = now.state?.media?.playlist?.shuffleMode == "off"
         let text: String
         switch answer.kind {
+        case .screenOff:
+            guard now.state?.media?.screenOn == false else { return nil }
+            return WallLine(text: off(now) + ".", short: "The screen is off", button: Words.turnOn, act: .turnOn)
+        case .tip:
+            text = "Tap the picture to see all of it"
         case _ where isInOrder: text = "The wall plays in order; this changes nothing now."
         case .less: text = "You'll see this half as often."
         case .more, .takenDown: text = "You'll see this more often."

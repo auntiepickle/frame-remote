@@ -48,8 +48,9 @@ if [[ "$what" == pictures ]]; then
     done
   }
   frame=(-testHost localhost:8081)
-  # The names that -testOpen takes; more of them as the screens come.
-  places=(wall)
+  picture find -testFind localhost:8081
+  # Of the names that -testOpen takes those whose pages are there.
+  places=(wall collection storage hanging games frame)
   for place in "${places[@]}"; do picture "$place" "${frame[@]}" -testOpen "$place"; done
   xcrun simctl ui "$udid" increase_contrast enabled
   for place in "${places[@]}"; do picture "$place-contrast" "${frame[@]}" -testOpen "$place"; done

@@ -103,7 +103,12 @@ final class WallTests: XCTestCase {
         let reason = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Off until")).firstMatch
         XCTAssertTrue(reason.waitForExistence(timeout: 15))
         take("wall-off", app)
-        on.tap()
+        button("action.next", or: "Next", app).tap()
+        let turnOn = app.buttons["notice.button"]
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 5))
+        XCTAssertTrue(on.exists, "Next leaves the screen as it is")
+        take("wall-off-next", app)
+        turnOn.tap()
         waitUntil("the screen is on", 15) { !on.exists }
     }
 
@@ -144,7 +149,7 @@ final class WallTests: XCTestCase {
         take("wall-largest", app)
     }
 
-    /// Takes no picture: the pages have nothing on them yet.
+    /// Takes no picture: each page has a walk of its own.
     @MainActor
     func testPlacesOpenAndClose() {
         let app = start(showing: "Sudden Shower")

@@ -168,6 +168,27 @@ final class WallWordsTests: XCTestCase {
         XCTAssertNil(WallWords.line(now)?.short)
     }
 
+    /// Next behind a dark screen changes nothing, and nothing turns the screen on by itself.
+    func testNextWhileTheScreenIsOff() throws {
+        var now = moment(try recorded("state-by-hand"))
+        now.state?.media?.screenOn = false
+        now.answer = WallAnswer(kind: .screenOff)
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "The frame's screen is off.", short: "The screen is off", button: "Turn on",
+                                                     act: .turnOn))
+        now.darkUntil = date.addingTimeInterval(3600)
+        XCTAssertEqual(WallWords.line(now)?.text, "Off until \(clock(3600)).")
+        now.state?.media?.screenOn = true
+        XCTAssertNotEqual(WallWords.line(now)?.act, .turnOn, "Somebody has turned it on meanwhile")
+    }
+
+    func testHowToSeeAllOfThePicture() throws {
+        var now = moment(try recorded("state-by-hand"))
+        now.answer = WallAnswer(kind: .tip)
+        XCTAssertEqual(WallWords.line(now)?.short, "Tap the picture to see all of it")
+        now.state?.media?.playlist?.shuffleMode = "off"
+        XCTAssertEqual(WallWords.line(now)?.short, "Tap the picture to see all of it")
+    }
+
     // MARK: The link
 
     func testTheFrameIsSilent() throws {

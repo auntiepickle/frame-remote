@@ -6,16 +6,8 @@ import UIKit
 extension WallSurface {
     // MARK: What there is
 
-    /// Only as long as the frame says so: what the screen was like the last time says nothing.
-    var isOff: Bool { store.link != .asking && !isLost && store.state?.media?.screenOn == false }
-
-    /// The frame does not answer here.
-    var isLost: Bool {
-        switch store.link {
-        case .silent, .networkRefused, .unknownName: return true
-        case .asking, .fresh, .starting, .pinNeeded: return false
-        }
-    }
+    var isOff: Bool { store.isScreenOff }
+    var isLost: Bool { store.link.isLost }
 
     var now: WallNow {
         // The picture may be a moment behind the frame, and the words wait for it.
@@ -81,20 +73,17 @@ extension WallSurface {
         let isLess = (current?.less ?? known?.less) == true, isMore = (current?.favourite ?? known?.favourite) == true
         var deeds = WallDeeds(piece: piece, isLess: isLess, isMore: isMore)
         deeds.isLost = isLost
+        deeds.isOff = isOff
         deeds.canGoBack = store.state?.media?.history?.back != 0
-        deeds.previous = {
-            goOn()
-            store.previous()
-        }
-        deeds.next = {
-            goOn()
-            store.next()
-        }
+        deeds.previous = { goOn { store.previous() } }
+        deeds.next = { goOn { store.next() } }
         guard let piece else { return deeds }
         deeds.isLessWaiting = store.isWaiting(.less(piece.key))
         deeds.isMoreWaiting = store.isWaiting(.heart(piece.key))
         let isOther = piece.key != screen.piece?.key
-        deeds.isResting = !isLost && (store.isWaiting(.takenDown(piece.key)) || !isOther && (screen.isWaiting || screen.coming != nil))
+        // What is only on its way rests, too, until it hangs.
+        let isComing = store.going?.key == piece.key || !isOther && (screen.isWaiting || screen.coming != nil)
+        deeds.isResting = !isLost && (store.isWaiting(.takenDown(piece.key)) || isComing)
         deeds.less = {
             store.setLess(!isLess, piece.key)
             say(.less, if: !isLess && store.isWaiting(.less(piece.key)))
@@ -112,10 +101,12 @@ extension WallSurface {
         return deeds
     }
 
-    /// The wall goes on, and nobody looks at another piece any more.
-    private func goOn() {
+    /// The wall goes on, and nobody looks at another piece any more. Behind a dark screen it stays as it is.
+    private func goOn(_ send: () -> Void) {
+        if isOff { return screen.say(.screenOff) }
         screen.forgetAnswer()
-        if viewed != nil { model.goToWall() }
+        if viewed != nil { model.lookAtWall() }
+        send()
     }
 
     /// Only for what the store has taken on: what it cannot send, it says by itself.
@@ -133,13 +124,17 @@ extension WallSurface {
             store.notice?.act?()
         case .putBack(let key):
             screen.forgetAnswer()
-            store.putBack(key, onTheWall: true)
+            // It would turn the screen on.
+            store.putBack(key, onTheWall: !isOff)
         case .takeNoteDown: store.takeNoteDown()
         case .dismissMusic: store.dismissMusic()
         case .unlock: model.sheet = .pin
         case .find: model.sheet = .find
         case .settings: if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
         case .collection: model.go(to: .collection)
+        case .turnOn:
+            screen.forgetAnswer()
+            store.setScreen(true)
         }
     }
 
@@ -192,7 +187,11 @@ extension WallSurface {
             .task(id: screen.answer) {
                 guard let answer = screen.answer, answer.isNew else { return }
                 var seconds = 6.0
-                if case .takenDown = answer.kind { seconds = 15 }
+                switch answer.kind {
+                case .takenDown: seconds = 15
+                case .tip: seconds = 12
+                case .more, .less, .screenOff: break
+                }
                 if await isOver(seconds) { screen.answerIsOld() }
             }
             .task(id: screen.hasArrived) {

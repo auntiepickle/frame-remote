@@ -151,7 +151,7 @@ struct TurnOn: View {
             RoundButton("Turn on the frame's screen", Symbols.power, size: isSmall ? 52 : 72, act: act)
                 .accessibilityIdentifier("wall.turnOn")
             VStack(spacing: 8) {
-                Text("Turn on").font(Styles.button).accessibilityHidden(true)
+                Text(Words.turnOn).font(Styles.button).accessibilityHidden(true)
                 if let reason {
                     Text(reason).font(Styles.second).foregroundStyle(Colors.faint).multilineTextAlignment(.center)
                 }

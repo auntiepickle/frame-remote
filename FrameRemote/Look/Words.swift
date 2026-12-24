@@ -46,6 +46,8 @@ enum Words {
     static let send = "Send"
     static let tryAgain = "Try again"
     static let done = "Done"
+    static let back = "Back"
     static let unlock = "Unlock"
+    static let turnOn = "Turn on"
     static let silent = "Can't reach the frame"
 }

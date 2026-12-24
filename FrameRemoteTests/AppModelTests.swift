@@ -24,7 +24,13 @@ final class AppModelTests: XCTestCase {
         model.use(kitchen, pin: nil)
         XCTAssertEqual(model.store?.record.id, kitchen.id)
         XCTAssertEqual(model.way, [])
+        XCTAssertEqual(model.others, [hall])
         XCTAssertEqual(try makeModel().store?.record.id, kitchen.id, "The same after the next start")
+        // To and fro, as Connection does it.
+        for frame in model.others { model.use(frame, pin: nil) }
+        XCTAssertEqual(model.store?.record.id, hall.id)
+        XCTAssertEqual(model.others.map { $0.id }, [kitchen.id])
+        for frame in model.others { model.use(frame, pin: nil) }
         model.forget(kitchen.id)
         XCTAssertEqual(model.store?.record.id, hall.id)
         model.forget(hall.id)
@@ -39,6 +45,30 @@ final class AppModelTests: XCTestCase {
         model.goToWall()
         XCTAssertEqual(model.way, [])
         XCTAssertNil(model.sheet)
+    }
+
+    /// Beside the wall a page stays when something is sent to it, and only a panel closes.
+    func testLookingAtTheWall() throws {
+        let model = try makeModel()
+        model.go(to: .collection)
+        model.open(.gallery("One"))
+        model.open(.piece("a"))
+        model.pagesStandBeside = true
+        model.lookAtWall()
+        XCTAssertEqual(model.way, [.collection, .gallery("One")])
+        model.pagesStandBeside = false
+        model.lookAtWall()
+        XCTAssertEqual(model.way, [])
+    }
+
+    func testWhereAPageHasAPlaceOfItsOwn() {
+        func shown(_ way: [Place]) -> [Place] { Place.shown(way, hasPlaceForPage: true) }
+        XCTAssertEqual(shown([]), [.collection])
+        XCTAssertEqual(shown([.frame, .more]), [.collection, .frame, .more])
+        XCTAssertEqual(shown([.hanging]), [.collection, .hanging])
+        XCTAssertEqual(shown([.games]), [.games])
+        XCTAssertEqual(shown([.collection, .storage]), [.collection, .storage])
+        XCTAssertEqual(Place.shown([], hasPlaceForPage: false), [])
     }
 
     func testTheWay() throws {

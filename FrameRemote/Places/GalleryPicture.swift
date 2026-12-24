@@ -1,0 +1,136 @@
+import SwiftUI
+import UIKit
+
+/// Which pictures stand for a piece in a list, or for a gallery over a whole width, from soft to sharp.
+enum GalleryCover {
+    /// The tile has 169 dots across, where a place in the list has 590 and a band 1206: soft, but a picture. The next one has 540, and only
+    /// a frame that makes it small itself is asked for it: from the others the whole file would come.
+    static func refs(_ cover: Gallery.Cover?, _ piece: Piece?, can: Set<String>, isSparing: Bool) -> [PictureRef] {
+        guard let key = cover?.key ?? piece?.key else { return [] }
+        let t = PictureRef.stamp(cover?.t ?? piece?.mtime)
+        var refs: [PictureRef] = [.small(key, t: t), .tile(key, t: t)]
+        if can.contains("large"), piece?.isPicture == true, !isSparing { refs.append(.page(key, t: t)) }
+        return refs
+    }
+}
+
+/// A picture in a list, as large as its place and cut to it. What the phone has is there at once; the others are asked for only while the
+/// view is there, and each is faded over the one before it.
+struct GalleryPicture: View {
+    /// From soft to sharp. None: there is nothing to be shown, and the field stays quiet.
+    let refs: [PictureRef]
+    /// The last two. The one below is covered, and keeps the field from shining through while the other fades in.
+    @State private var layers: [Layer] = []
+    @State private var count = 0
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var isReduced
+
+    private struct Layer: Identifiable {
+        let id: Int
+        let image: UIImage
+    }
+
+    private struct Wish: Equatable {
+        var refs: [PictureRef]
+        var canAsk: Bool
+    }
+
+    var body: some View {
+        let wish = Wish(refs: refs, canAsk: model.store?.link == .fresh)
+        Color.clear
+            .overlay {
+                ZStack {
+                    Colors.solid
+                    // Before the task below has begun, or the field would flash up.
+                    if layers.isEmpty, let image = atHand?.image { Filling(image: image) }
+                    ForEach(layers) { layer in
+                        Filling(image: layer.image)
+                            .zIndex(Double(layer.id))
+                            .transition(AnyTransition.asymmetric(insertion: .opacity, removal: .identity))
+                    }
+                }
+            }
+            .clipped()
+            .accessibilityHidden(true)
+            .accessibilityIgnoresInvertColors()
+            .task(id: wish) { await load(wish) }
+            // iOS keeps the views of a long list. Their pictures stay in the store's memory, which has a limit, or in the phone's folder.
+            .onDisappear { layers = [] }
+    }
+
+    /// The best one in memory.
+    private var atHand: (index: Int, image: UIImage)? {
+        for index in refs.indices.reversed() {
+            if let image = model.pictures.held(refs[index]) { return (index: index, image: image) }
+        }
+        return nil
+    }
+
+    private func load(_ wish: Wish) async {
+        let refs = wish.refs, pictures = model.pictures
+        guard !refs.isEmpty else {
+            layers = []
+            return
+        }
+        var best = -1
+        if let held = atHand {
+            show(held.image, isFaded: false)
+            best = held.index
+        } else {
+            for index in refs.indices.reversed() {
+                guard let image = await pictures.kept(refs[index]) else { continue }
+                if Task.isCancelled { return }
+                show(image)
+                best = index
+                break
+            }
+        }
+        guard wish.canAsk else { return }
+        // The one that is here may be out of date, or stand for one that is still being drawn: the store knows, and answers at once if not.
+        for index in refs.indices where index >= best {
+            // The sharp one is seven times as heavy: only for those at which the list stands still.
+            if case .page = refs[index], index > best, (try? await Task.sleep(for: .milliseconds(600))) == nil { return }
+            let image = try? await pictures.load(refs[index], isUrgent: true)
+            if Task.isCancelled { return }
+            guard let image else { continue }
+            show(image)
+            best = index
+        }
+        for _ in 0..<8 {
+            guard best >= 0, let wait = pictures.pendingFor(refs[best]) else { return }
+            guard (try? await Task.sleep(for: .seconds(max(1, wait)))) != nil else { return }
+            let image = try? await pictures.load(refs[best], isUrgent: true)
+            if Task.isCancelled { return }
+            if let image { show(image) }
+        }
+    }
+
+    private func show(_ image: UIImage, isFaded: Bool = true) {
+        guard layers.last?.image !== image else { return }
+        count += 1
+        let new = Array(layers.suffix(1)) + [Layer(id: count, image: image)]
+        if isFaded { withAnimation(Motion.words(isReduced)) { layers = new } } else { layers = new }
+    }
+}
+
+/// Fills its place. What is cut goes more from below than from above: there mostly is less to be seen.
+private struct Filling: View {
+    let image: UIImage
+
+    var body: some View {
+        Color.clear
+            .overlay(alignment: Alignment(horizontal: .center, vertical: .crop)) {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFill()
+            }
+            .clipped()
+    }
+}
+
+private extension VerticalAlignment {
+    /// The same part of the picture's height lies on the same part of the height of its place.
+    struct Crop: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height * 0.37 }
+    }
+
+    static let crop = VerticalAlignment(Crop.self)
+}

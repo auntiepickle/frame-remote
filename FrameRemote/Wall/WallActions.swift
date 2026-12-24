@@ -12,6 +12,8 @@ struct WallDeeds {
     var isResting = false
     /// The frame is silent. The buttons can still be pressed, and then the screen says what was not sent.
     var isLost = false
+    /// The frame's screen is off. Next and Previous say so, and offer to turn it on; nothing turns it on by itself.
+    var isOff = false
     var canGoBack = true
 
     var less: @MainActor () -> Void = {}
@@ -19,6 +21,11 @@ struct WallDeeds {
     var more: @MainActor () -> Void = {}
     var previous: @MainActor () -> Void = {}
     var next: @MainActor () -> Void = {}
+
+    /// How plainly the arrows are to be seen. They can be pressed all the same, and then answer.
+    var arrows: Double { isLost || isOff ? 0.45 : 1 }
+    /// Previous would do nothing, and has nothing to say either.
+    var hasNothingBefore: Bool { !canGoBack && !isLost && !isOff }
 }
 
 /// Three things that can be done with a piece, on one piece of glass. In a panel each has a field of its own, for that is glass already.
@@ -98,6 +105,8 @@ struct WallList: View {
     let piece: WallPiece?
     let line: WallLine?
     let deeds: WallDeeds
+    /// To what else there is about the piece. nil: nothing now.
+    let open: (() -> Void)?
     let act: (WallLine.Act) -> Void
 
     var body: some View {
@@ -108,7 +117,7 @@ struct WallList: View {
                         act: deeds.next)
                 ListRow(title: Words.previous, symbol: Symbols.previous, name: "list.previous", isAbout: false, deeds: deeds,
                         act: deeds.previous)
-                    .disabled(!deeds.canGoBack)
+                    .disabled(deeds.hasNothingBefore)
                 Group {
                     ListRow(title: Words.less, symbol: Symbols.less, name: "action.less", isOn: deeds.isLess, isSwitch: true,
                             deeds: deeds, act: deeds.less)
@@ -117,6 +126,9 @@ struct WallList: View {
                             deeds: deeds, act: deeds.more)
                 }
                 .disabled(deeds.isResting || deeds.piece == nil)
+                if let open {
+                    ListRow(title: "Time and galleries", symbol: Symbols.next, name: "list.piece", deeds: deeds, act: open)
+                }
             }
             .padding(18)
         }
@@ -180,7 +192,7 @@ private struct ListRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(Pressed())
-        .opacity(deeds.isLost ? 0.45 : 1)
+        .opacity(isAbout ? (deeds.isLost ? 0.45 : 1) : deeds.arrows)
         .accessibilityLabel(isAbout ? deeds.piece.map { "\(title), \($0.title)" } ?? title : title)
         .accessibilityAddTraits(isSwitch && isOn ? .isSelected : [])
         .accessibilityIdentifier(name)

@@ -15,6 +15,16 @@ enum Symbols {
     static let silent = "wifi.slash"
     /// The last digit again.
     static let delete = "delete.left.fill"
+    /// A tap opens a menu here.
+    static let menu = "chevron.down"
+    static let putBack = "arrow.uturn.backward"
+    /// Off the frame, for good.
+    static let trash = "trash.fill"
+    /// A game, on the frame.
+    static let play = "play.fill"
+    static let dimmer = "minus"
+    static let brighter = "plus"
 
-    static let all = [previous, next, less, takeDown, more, collection, games, frame, whole, done, power, silent, delete]
+    static let all = [previous, next, less, takeDown, more, collection, games, frame, whole, done, power, silent, delete,
+                      menu, putBack, trash, play, dimmer, brighter]
 }

@@ -49,7 +49,7 @@ struct DarkHours {
     }
 
     /// "*", "7", "0-6", each with a "/step", and lists of them. nil: not to be read.
-    private static func numbers(_ field: Substring, _ limit: ClosedRange<Int>) -> Set<Int>? {
+    static func numbers(_ field: Substring, _ limit: ClosedRange<Int>) -> Set<Int>? {
         var all: Set<Int> = []
         for part in field.split(separator: ",", omittingEmptySubsequences: false) {
             let halves = part.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)

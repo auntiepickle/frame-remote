@@ -3,6 +3,14 @@ import Observation
 
 enum LinkState: Equatable {
     case asking, fresh, silent(since: Date), starting(phase: String?), pinNeeded, networkRefused, unknownName
+
+    /// The frame does not answer here.
+    var isLost: Bool {
+        switch self {
+        case .silent, .networkRefused, .unknownName: return true
+        case .asking, .fresh, .starting, .pinNeeded: return false
+        }
+    }
 }
 
 /// What is on its way to the wall. Hanging a gallery makes no move, and an answer without `move` is done.
@@ -100,6 +108,10 @@ final class FrameStore {
     @ObservationIgnored private var arcade: Task<Void, Never>?
     /// A frame without "screen" switches to and fro, and does it only after it has answered.
     @ObservationIgnored private var switched: (isOn: Bool, at: Date)?
+    /// Counted up with everything that is asked for here and changes what hangs, but not with Put back for the galleries.
+    @ObservationIgnored private var wishes = 0
+    @ObservationIgnored private var hung: Hung?
+    @ObservationIgnored private var hangAnsweredAt: Date?
 
     private typealias Act = @MainActor () -> Void
 
@@ -151,6 +163,9 @@ final class FrameStore {
     var formerWall: [String]? { record.formerWall }
     var games: [Piece] { sorted { $0.isGame && FrameStore.isListed($0) } }
     var storage: [Piece] { sorted { $0.hidden == true && $0.twinOf == nil && $0.layoutOf == nil } }
+
+    /// Only as long as the frame says so: what the screen was like the last time says nothing.
+    var isScreenOff: Bool { link != .asking && !link.isLost && state?.media?.screenOn == false }
 
     func gallery(_ name: String) -> Gallery? {
         for group in groups {
@@ -624,23 +639,26 @@ final class FrameStore {
         let done: @MainActor (Answer?) -> Void
         let undone: Act
         let refusal: String
+        /// Something that nobody has tapped for. If it fails, nothing is said.
+        let isQuiet: Bool
         /// The same tap once more, with the same `once`.
         let again: Act
     }
 
     /// `show` lays the change over what is seen, `undone` takes back what lies beside `changes`.
-    private func change(_ name: String, _ mark: Mark?, refusal: String = Words.refused, show: @escaping @MainActor () -> UUID?,
+    private func change(_ name: String, _ mark: Mark?, refusal: String = Words.refused, isQuiet: Bool = false,
+                        show: @escaping @MainActor () -> UUID?,
                         send: @escaping @MainActor (any FrameAPI) async throws -> Answer?,
                         done: @escaping @MainActor (Answer?) -> Void = { _ in }, undone: @escaping Act = {}) {
         let again: Act = { [weak self] in
-            self?.change(name, mark, refusal: refusal, show: show, send: send, done: done, undone: undone)
+            self?.change(name, mark, refusal: refusal, isQuiet: isQuiet, show: show, send: send, done: done, undone: undone)
         }
         guard isReachable(for: name, again) else { return }
         let lane = Lane(mark)
         if lane != .wall { drop(lane) }
         notice = nil
         let job = Job(name: name, mark: mark, change: show(), send: send, done: done, undone: undone, refusal: refusal,
-                      again: again)
+                      isQuiet: isQuiet, again: again)
         lay()
         waits[lane, default: []].append(job)
         guard busy.insert(lane).inserted else { return }
@@ -711,6 +729,7 @@ final class FrameStore {
         } catch {
             takeBack(job)
             lay()
+            if job.isQuiet { return true }
             guard let error = error as? FrameError else { return false }
             return failed(job, error)
         }
@@ -749,9 +768,19 @@ final class FrameStore {
     // MARK: To the wall
 
     func next() {
-        // Of the second one after this nobody knows yet what it is.
-        let coming = going == nil ? state?.media?.upNext : nil
+        let coming = knowsNext ? state?.media?.upNext : nil
         control(.next, "Next", key: coming?.key, title: coming?.title)
+    }
+
+    /// A second Next goes on from the piece that is coming. The frame counts from that one as soon as it gets it ready; until it has said
+    /// so, nobody knows here what the second one brings.
+    private var knowsNext: Bool {
+        switch going?.step {
+        case nil, .failed?: return true
+        default: break
+        }
+        guard waits[.wall]?.isEmpty != false, let id = followed?.id, let move = said.state?.media?.move else { return false }
+        return move.id == id && move.state == .building
     }
 
     func previous() {
@@ -797,12 +826,15 @@ final class FrameStore {
         }, send: send, done: { [self] in follow($0) }, undone: { [self] in endMove() })
     }
 
+    /// Turns the screen on first, as `show` does.
     func play(_ cartridge: Cartridge, _ follow: @escaping @MainActor (ArcadeNow) -> Void) {
         guard let id = cartridge.cartridgeID else { return }
+        let once = UUID().uuidString
         change("Play on frame", nil, show: { [self] in
             begin(nil, cartridge.title)
             return nil
         }, send: { [self] api in
+            try await turnOn(api, once)
             do {
                 watch(id, try await api.play(cartridge: id), follow)
             } catch let error as FrameError {
@@ -853,6 +885,7 @@ final class FrameStore {
     }
 
     private func begin(_ key: PieceKey?, _ title: String?) {
+        wishes += 1
         arcade?.cancel()
         followed = nil
         going = Going(key: key, title: title, step: .asking)
@@ -1049,18 +1082,57 @@ final class FrameStore {
         }
     }
 
+    /// The piece that hung comes back as well, as long as nothing else has been asked for since.
     func putFormerWallBack() {
         guard let wall = record.formerWall else { return }
-        hang("Put back", wall, isForgetting: true)
+        hang("Put back", wall, isForgetting: true, piece: hung)
+    }
+
+    /// What hung when Hang was tapped. The frame goes on to another piece then.
+    private struct Hung {
+        let key: PieceKey
+        let wishes: Int
+        /// The newest that the frame had been asked for, from wherever. The ids only grow.
+        let move: Int
+    }
+
+    /// nil: that is not known. After another Hang the state says it only from the next answer on.
+    private var hangingNow: Hung? {
+        guard link == .fresh, let stateAt, stateAt > hangAnsweredAt ?? .distantPast, let media = said.state?.media,
+              let key = media.current?.key else { return nil }
+        return Hung(key: key, wishes: wishes, move: max(followed?.id ?? 0, media.move?.id ?? 0))
+    }
+
+    /// The galleries are back in any case, so nothing is said if this fails.
+    private func bringBack(_ piece: Hung) {
+        guard link == .fresh, wishes == piece.wishes else { return }
+        change("Put back", nil, isQuiet: true, show: { nil }, send: { [self] api in
+            guard let media = try await stateNow().media, media.screenOn == true, media.current?.key != piece.key,
+                  media.move?.id ?? 0 <= piece.move, wishes == piece.wishes, pieces[piece.key]?.hidden != true else { return nil }
+            begin(piece.key, title(of: piece.key))
+            return try await api.show(piece.key, seconds: nil)
+        }, done: { [self] answer in
+            if let answer { follow(answer) }
+        }, undone: { [self] in
+            if going?.key == piece.key { endMove() }
+        })
     }
 
     /// `change` gets what hangs now: another phone may have changed it, so the list that is shown at once is only a guess.
-    private func hang(_ name: String, _ wall: [String], isForgetting: Bool = false,
+    private func hang(_ name: String, _ wall: [String], isForgetting: Bool = false, piece: Hung? = nil,
                       change list: (@MainActor ([String]) throws -> [String])? = nil) {
         drop(Lane(.hang))
-        let former = record.formerWall, before = hanging
+        let former = record.formerWall, formerPiece = hung, before = hanging
         change(name, .hang, show: { [self] in
-            if isForgetting { setFormerWall(nil) } else if let before, before != wall { setFormerWall(before) }
+            if isForgetting {
+                setFormerWall(nil)
+            } else {
+                wishes += 1
+                if let before, before != wall {
+                    setFormerWall(before)
+                    hung = hangingNow
+                }
+            }
             return add(.hang, isIn: { seen in
                 if let media = seen.state?.media, Set(media.playlist?.selected ?? []) != Set(wall) { return false }
                 return seen.groups.allSatisfy { $0.galleries.allSatisfy { ($0.onWall ?? false) == wall.contains($0.name) } }
@@ -1080,7 +1152,13 @@ final class FrameStore {
             guard let now = try await stateNow().media?.playlist?.selected else { throw FrameError.starting(phase: nil) }
             try await api.hang(try list(now))
             return nil
-        }, undone: { [self] in setFormerWall(former) })
+        }, done: { [self] _ in
+            hangAnsweredAt = clock()
+            if let piece { bringBack(piece) }
+        }, undone: { [self] in
+            setFormerWall(former)
+            hung = formerPiece
+        })
     }
 
     private func setFormerWall(_ wall: [String]?) {

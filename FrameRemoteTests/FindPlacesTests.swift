@@ -18,7 +18,7 @@ final class FindPlacesTests: XCTestCase {
     private let duoFold = CGRect(x: 455, y: 0, width: 41, height: 669)
     private let found = FindPage(title: "Is this your frame?", text: "It shows “Sudden Shower over Shin-Ōhashi Bridge”")
     private let long = FindPage(title: "Can't find your frame", points: ["Something else on your Wi-Fi answers in its place.",
-                                                                         "Press the button on top of the frame twice.",
+                                                                         "Press the button on top of the frame twice, quickly.",
                                                                          "Then type the address that it shows."])
 
     private var phone: WallSpace { space(393, 852, top: 59, bottom: 34) }

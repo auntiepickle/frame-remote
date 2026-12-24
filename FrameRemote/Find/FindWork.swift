@@ -158,11 +158,12 @@ final class FindWork {
     func take(_ model: AppModel) async {
         guard case .found(let frame) = flow.step, !isTaken else { return }
         isTaken = true
-        let record = frame.record(FrameBook().frames)
+        let known = FrameBook().frames, record = frame.record(known)
         let folder = PictureFolder(AppModel.pictures(of: record.id))
         for file in files { await folder.write(file.data, file.name, file.part) }
         if let state, state.app?.starting != true { Kept(frame: record.id).write(state.forKeeping, etag: nil, "state") }
         model.use(record, pin: nil)
+        if known.isEmpty { model.hasToLearn = true }
         if frame.hasPIN, Keychain.pin(for: record.id) == nil { model.sheet = .pin }
     }
 }

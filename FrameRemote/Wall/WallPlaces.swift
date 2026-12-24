@@ -41,6 +41,8 @@ struct WallPlaces: Equatable {
     var row: CGRect
     var label: CGRect? = nil
     var actions: CGRect? = nil
+    /// Beside or above the words there is room for what else there is about the piece. It scrolls, if it has to.
+    var details: CGRect? = nil
     /// Takes the place of label and actions where those have no room, or the letters are too large for them.
     var list: CGRect? = nil
     /// The round button that fills the screen; nil also where it stands in the column.
@@ -51,6 +53,8 @@ struct WallPlaces: Equatable {
     var small: CGRect? = nil
     /// Where a page opens, as Collection and Games.
     var page: CGRect
+    /// A page takes no place from anything else, so one is always open there.
+    var hasPlaceForPage = false
     /// While a page lies over the words: what has to be said all the same, in the page's lower end.
     var message = CGRect.zero
     /// The label has a little less height than its lines would like.
@@ -110,8 +114,10 @@ struct WallPlaces: Equatable {
         case .touched, .panel:
             if !area.hasColumn { places.fill = rect(area.right - 56, area.top + 4, 44, 44) }
             if case .panel(let panel) = step, picture != nil {
-                // The picture keeps 178, as long as the panel keeps 200.
-                let most = min(((area.rowTop - area.top) * panel.share).rounded(), max(200, area.rowTop - area.top - 206))
+                let room = area.rowTop - area.top
+                // The picture keeps 178, as long as the panel keeps 200. A short panel is shown whole down to a picture of 150.
+                let usual = min((room * panel.share).rounded(), max(200, room - 206))
+                let most = panel.isShort ? max(usual, room - 178) : usual
                 let height = min((panel.height * space.letters).rounded(), most)
                 let place = rect(words.minX + 8, area.rowTop - 10 - height, words.width - 16, height)
                 places.panel = place
@@ -171,7 +177,11 @@ struct WallPlaces: Equatable {
         }
         // On a wide iPad a page has a place of its own, beside the words.
         let free = left + width + 36
-        if area.right - 32 - free >= 300 { places.page = rect(free, top, area.right - 32 - free, area.content.maxY - top) }
+        if area.right - 32 - free >= 300 {
+            places.page = rect(free, top, area.right - 32 - free, area.content.maxY - top)
+            places.hasPlaceForPage = true
+        }
+        places.details = below(places.actions, area)
         if let panel {
             places.panel = instead(of: places.label, panel, rect(left - 8, top, width + 16, area.rowTop - 12 - top))
         }
@@ -192,6 +202,7 @@ struct WallPlaces: Equatable {
         } else {
             places.label = rect(words.minX + 24, top, words.width - 48, label)
             places.actions = rect(words.minX + 14, top + label + 6, words.width - 28, tiles)
+            places.details = below(places.actions, area)
         }
         if let panel { places.panel = instead(of: places.label, panel, rect(words.minX + 8, top, words.width - 16, room)) }
         places.message = foot(of: places.page)
@@ -201,6 +212,13 @@ struct WallPlaces: Equatable {
     }
 
     // MARK: Parts
+
+    /// Between the actions and the row, where at least the piece's time can be seen whole.
+    private static func below(_ actions: CGRect?, _ area: Area) -> CGRect? {
+        guard let actions else { return nil }
+        let place = rect(actions.minX, actions.maxY + 14, actions.width, area.rowTop - 12 - actions.maxY - 14)
+        return place.height >= 90 ? place : nil
+    }
 
     /// The panel in the room of the words. The name of what hangs stays above it, if there is room for both.
     private static func instead(of label: CGRect?, _ panel: Panel, _ room: CGRect) -> CGRect {
@@ -255,9 +273,9 @@ private struct Area {
     var width: CGFloat { right - left }
     /// Around the picture, where words stand beside it.
     var margin: CGFloat { hasColumn ? 20 : 0 }
-    /// Words and buttons do not spread over a whole iPad.
+    /// In a wider window words and buttons keep the measure of a phone.
     var words: CGRect {
-        let wide = min(width, 584)
+        let wide = min(width, 500)
         return CGRect(x: left + (width - wide) / 2, y: content.minY, width: wide, height: content.height)
     }
 

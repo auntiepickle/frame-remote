@@ -21,6 +21,9 @@ struct PlacePanel: View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
                 head
+                // What has to be said, and else stands on the capsule or under the title. It does not scroll: a tap further down has to be
+                // answered in sight.
+                if let line, line.short != nil { TimeLine(line: line, isTight: false, act: act).padding(.horizontal, 18) }
                 list
             }
             .id(place)
@@ -35,7 +38,7 @@ struct PlacePanel: View {
 
     private var head: some View {
         HStack(alignment: .top, spacing: 10) {
-            if place.isDeeper { FlatButton("Back", Symbols.previous, act: back).accessibilityIdentifier("page.back") }
+            if place.isDeeper { FlatButton(Words.back, Symbols.previous, act: back).accessibilityIdentifier("page.back") }
             VStack(alignment: .leading, spacing: 0) {
                 if let piece {
                     Text(piece.title).font(Styles.title).lineLimit(2).minimumScaleFactor(0.7)
@@ -62,8 +65,6 @@ struct PlacePanel: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // What has to be said, and else stands on the capsule or under the title.
-                if let line, line.short != nil { TimeLine(line: line, isTight: false, act: act) }
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)
