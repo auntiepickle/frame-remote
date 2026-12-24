@@ -28,11 +28,12 @@ extension XCTestCase {
     private func standsInTheWindow(_ app: XCUIApplication, _ name: String) {
         let window = app.frame
         for id in ["place.collection", "place.games", "place.frame", "action.previous", "action.next", "page.back", "page.done"] {
-            let button = app.buttons[id]
-            guard button.exists else { continue }
-            let place = button.frame
-            XCTAssertLessThanOrEqual(place.maxY, window.maxY - 12, "\(name): \(id) ends too low")
-            XCTAssertGreaterThanOrEqual(place.minY, window.minY + 16, "\(name): \(id) begins too high")
+            // A page that lies below another may still be in the list, with buttons of the same names.
+            for button in app.buttons.matching(identifier: id).allElementsBoundByIndex where button.exists {
+                let place = button.frame
+                XCTAssertLessThanOrEqual(place.maxY, window.maxY - 12, "\(name): \(id) ends too low")
+                XCTAssertGreaterThanOrEqual(place.minY, window.minY + 16, "\(name): \(id) begins too high")
+            }
         }
     }
 }

@@ -273,6 +273,8 @@ struct WallSurface: View {
                 .at(places.page)
                 .opacity(isFront ? 1 : 0)
                 .allowsHitTesting(isFront)
+                // Nothing of a page that lies below another is there, neither for VoiceOver nor for a test.
+                .accessibilityElement(children: isFront ? .contain : .ignore)
                 .accessibilityHidden(!isFront)
                 .transition(arriving)
         }

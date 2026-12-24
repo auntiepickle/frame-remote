@@ -12,16 +12,14 @@ struct WallRow: View {
     var body: some View {
         HStack(spacing: 7) {
             if hasArrows {
-                RoundButton(Words.previous, Symbols.previous) { deeds.previous() }
+                RoundButton(Words.previous, Symbols.previous, isDim: deeds.arrows < 1) { deeds.previous() }
                     .disabled(deeds.hasNothingBefore)
-                    .opacity(deeds.arrows)
                     .accessibilityIdentifier("action.previous")
                     .transition(.opacity)
             }
             bar
             if hasArrows {
-                RoundButton(Words.next, Symbols.next) { deeds.next() }
-                    .opacity(deeds.arrows)
+                RoundButton(Words.next, Symbols.next, isDim: deeds.arrows < 1) { deeds.next() }
                     .accessibilityIdentifier("action.next")
                     .transition(.opacity)
             }

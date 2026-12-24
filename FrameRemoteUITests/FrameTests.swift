@@ -83,7 +83,7 @@ final class FrameTests: XCTestCase {
         nights.tap()
         waitUntil("not at the weekend", 15) { nights.isSelected && self.rules == ["* 22-23 * * 0-4", "* 0-6 * * 1-5"] }
 
-        app.buttons["page.back"].tap()
+        app.buttons["page.back"].firstMatch.tap()
         XCTAssertTrue(night.waitForExistence(timeout: 10))
         pause(1)
         night.tap()

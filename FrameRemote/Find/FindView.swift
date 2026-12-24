@@ -75,6 +75,8 @@ private struct FindSurface: View {
                 .animation(Motion.place(isReduced), value: places)
                 .ignoresSafeArea()
             }
+        // Behind everything, up to each edge: with a list in front the ground above ended at the home bar.
+        .background(Colors.ground)
         .ignoresSafeArea(.keyboard)
         .background {
             Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom.rounded() } action: { lower = $0 }

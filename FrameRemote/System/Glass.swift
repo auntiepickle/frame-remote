@@ -75,12 +75,15 @@ struct RoundButton: View {
     let title: String
     let symbol: String
     var size: CGFloat = 50
+    /// It can be pressed, but would not do now what it says.
+    var isDim = false
     let act: () -> Void
 
-    init(_ title: String, _ symbol: String, size: CGFloat = 50, act: @escaping () -> Void) {
+    init(_ title: String, _ symbol: String, size: CGFloat = 50, isDim: Bool = false, act: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.size = size
+        self.isDim = isDim
         self.act = act
     }
 
@@ -90,10 +93,23 @@ struct RoundButton: View {
                 .labelStyle(.iconOnly)
                 .font(.system(size: size * 0.38, weight: .bold))
                 .frame(width: size, height: size)
-                .contentShape(.circle)
         }
-        .buttonStyle(Pressed())
-        .onGlass(.circle)
+        .buttonStyle(PressedGlass(isDim: isDim))
+    }
+}
+
+/// The glass belongs to the button itself: a finger on the glass is a finger on the button. Only the symbol gets dim, never the glass:
+/// a button whose glass was half transparent let a tap through to the picture behind it.
+private struct PressedGlass: ButtonStyle {
+    let isDim: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity((isEnabled && !isDim ? 1 : 0.45) * (configuration.isPressed ? 0.6 : 1))
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onGlass(.circle)
+            .contentShape(.circle)
     }
 }
 

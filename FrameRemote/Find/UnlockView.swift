@@ -72,6 +72,8 @@ private struct UnlockSurface: View {
                 }
                 .ignoresSafeArea()
             }
+        // Behind everything, up to each edge: with a list in front the ground above ended at the home bar.
+        .background(Colors.ground)
         .ignoresSafeArea(.keyboard)
         .bars(columnEdge == nil ? [] : [BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { close() }])
         .toolbar(columnEdge == nil ? .hidden : .automatic, for: .navigationBar, .bottomBar)

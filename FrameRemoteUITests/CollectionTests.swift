@@ -246,11 +246,11 @@ final class CollectionTests: XCTestCase {
         waitUntil("Storage is open", 10) { self.title(app) == "Storage" }
     }
 
-    /// Of the page in front. The others lie below it and are hidden, but for a moment there may be two.
+    /// Of the page in front: the one that a finger would reach. The others lie below it.
     @MainActor
     private func title(_ app: XCUIApplication) -> String {
-        let titles = app.staticTexts.matching(identifier: "page.title")
-        return titles.count == 1 ? titles.firstMatch.label : ""
+        let titles = app.staticTexts.matching(identifier: "page.title").allElementsBoundByIndex
+        return titles.last { $0.exists && $0.isHittable }?.label ?? ""
     }
 
     @MainActor
