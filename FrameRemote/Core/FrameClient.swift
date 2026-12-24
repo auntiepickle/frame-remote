@@ -29,23 +29,17 @@ actor FrameClient: FrameAPI {
     }
 
     /// No cookies, no cache of its own, few connections: each new one costs a round trip, and the frame serves 48 in all.
-    static let session = makeSession(waits: false)
-
-    /// For the first start. While iOS still asks whether the app may use the local network, it can fail a request at once; this
-    /// one waits instead, and whoever searches gives up by cancelling.
-    static let firstSession = makeSession(waits: true)
-
-    private static func makeSession(waits: Bool) -> URLSession {
+    static let session: URLSession = {
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
         settings.requestCachePolicy = .reloadIgnoringLocalCacheData
         settings.httpCookieStorage = nil
         settings.httpShouldSetCookies = false
         settings.httpMaximumConnectionsPerHost = 6
-        settings.waitsForConnectivity = waits
+        settings.waitsForConnectivity = false
         settings.timeoutIntervalForRequest = 25
         return URLSession(configuration: settings)
-    }
+    }()
 
     // MARK: Reads
 
@@ -435,7 +429,7 @@ actor FrameClient: FrameAPI {
     // MARK: The local network
 
     /// iOS reports a refused local network as "offline", or a name in .local as unknown. Only a connection of the Network
-    /// framework knows the reason. Not to be believed while iOS still shows its question (`firstSession`).
+    /// framework knows the reason. Not to be believed while iOS still shows its question (`FindWork.Seconds.doubt`).
     private func isLocalNetworkRefused() async -> Bool {
         guard let number = UInt16(exactly: address.port), let port = NWEndpoint.Port(rawValue: number) else { return false }
         let connection = NWConnection(host: NWEndpoint.Host(address.host), port: port, using: .tcp)

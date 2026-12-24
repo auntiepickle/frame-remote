@@ -222,7 +222,6 @@ final class FrameClientTests: XCTestCase {
         XCTAssertEqual(FrameClient.session.configuration.timeoutIntervalForResource,
                        URLSessionConfiguration.ephemeral.timeoutIntervalForResource)
         XCTAssertFalse(FrameClient.session.configuration.waitsForConnectivity)
-        XCTAssertTrue(FrameClient.firstSession.configuration.waitsForConnectivity)
     }
 
     func testAListIsAskedForThreeTimes() async {

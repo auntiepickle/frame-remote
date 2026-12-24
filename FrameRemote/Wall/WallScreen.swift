@@ -182,8 +182,9 @@ final class WallScreen {
 
     // MARK: What comes
 
-    /// The store's `going`. nil: it is over, and `hang` has what hangs now.
-    func hold(_ going: Going?, _ known: Piece?, _ pictures: PictureStore, hanging: PieceKey?, isReduced: Bool) async {
+    /// `going` is the store's; nil: it is over, and `hang` has what hangs now. `key` is the piece to hold in front: the one that comes, or
+    /// one that somebody looks at.
+    func hold(_ going: Going?, _ key: PieceKey?, _ known: Piece?, _ pictures: PictureStore, hanging: PieceKey?, isReduced: Bool) async {
         if let going {
             isAwaited = true
             endedAt = nil
@@ -193,14 +194,14 @@ final class WallScreen {
             // It came to nothing. Else `hang` is at work, and says when it is done.
             if hanging == nil || hanging == piece?.key { isWaiting = false }
         }
-        let isUnderWay = going != nil
-        var isOver = !isUnderWay && coming?.key != hanging
+        // Nothing is to be held any more. What hangs now stays in front until its picture is in its place.
+        var isOver = key == nil && (going != nil || coming?.key != hanging)
         if case .failed? = going?.step { isOver = true }
-        guard !isOver, let going, let key = going.key, key != piece?.key else {
-            if isOver || isUnderWay { withAnimation(Motion.words(isReduced)) { letGo() } }
+        guard !isOver, let key, key != piece?.key else {
+            if isOver || key != nil { withAnimation(Motion.words(isReduced)) { letGo() } }
             return
         }
-        let new = WallWords.piece(key, title: going.title, known)
+        let new = WallWords.piece(key, title: going?.title, known)
         if coming?.key != key {
             withAnimation(Motion.words(isReduced)) {
                 letGo()

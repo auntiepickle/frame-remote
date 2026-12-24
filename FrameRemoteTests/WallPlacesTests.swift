@@ -115,6 +115,26 @@ final class WallPlacesTests: XCTestCase {
         XCTAssertNil(places.actions)
     }
 
+    func testAPanel() throws {
+        let frame = WallPlaces.Step.panel(Panel(height: 338, share: 0.6))
+        let piece = WallPlaces.Step.panel(Panel(height: 520, share: 0.55, hidesName: true))
+        let phone = space(393, 852, top: 59, bottom: 34)
+        XCTAssertEqual(WallPlaces.at(phone, frame).wall, rect(98, 63, 197, 351))
+        XCTAssertEqual(WallPlaces.at(phone, frame).panel, rect(8, 428, 377, 338))
+        XCTAssertEqual(WallPlaces.at(phone, piece).wall, rect(114, 63, 166, 295))
+        XCTAssertEqual(WallPlaces.at(phone, piece).panel, rect(8, 372, 377, 394))
+        XCTAssertNil(WallPlaces.at(phone, piece).label)
+
+        let open = space(951, 669, bottom: 20, column: .trailing, folds: [Fold(frame: duoFold, isActive: true)])
+        XCTAssertEqual(WallPlaces.at(open, frame).panel, rect(504, 155, 375, 338), "Below the name of what hangs")
+        XCTAssertEqual(WallPlaces.at(open, piece).panel, rect(504, 16, 375, 520), "In the place of that name")
+
+        // The iPad has room for a panel and the page from which it was opened.
+        let iPad = WallPlaces.at(space(1376, 1032, top: 24, bottom: 20), piece)
+        let panel = try XCTUnwrap(iPad.panel)
+        XCTAssertFalse(crosses(iPad.page, panel))
+    }
+
     func testAPhoneBentLikeALaptop() {
         let fold = Fold(frame: CGRect(x: 0, y: 455, width: 669, height: 41), isActive: true)
         let places = WallPlaces.at(space(669, 951, top: 30, bottom: 20, folds: [fold]), .rest)
@@ -164,17 +184,19 @@ final class WallPlacesTests: XCTestCase {
     }
 
     private func look(at space: WallSpace, line: UInt = #line) {
-        for step in [WallPlaces.Step.rest, .whole, .touched] {
+        for step in [WallPlaces.Step.rest, .whole, .touched, .panel(Panel(height: 338, share: 0.6)),
+                     .panel(Panel(height: 520, share: 0.55, hidesName: true))] {
             let places = WallPlaces.at(space, step)
             let window = CGRect(origin: .zero, size: space.size)
-            let isAlone = places.canRest && step != .touched
+            let isAlone = places.canRest && (step == .rest || step == .whole)
             // Only put together when something is wrong.
             func name() -> String { "\(space.size.width) x \(space.size.height), \(step), \(space)" }
 
             var all = [("wall", places.wall), ("held", places.held), ("running", places.running), ("row", places.row),
                        ("page", places.page)]
             for (part, place) in [("label", places.label), ("actions", places.actions), ("list", places.list), ("fill", places.fill),
-                                  ("capsule", places.capsule), ("small", places.small)] {
+                                  ("capsule", places.capsule), ("small", places.small), ("panel", places.panel),
+                                  ("message", places.message)] {
                 if let place { all.append((part, place)) }
             }
             for (part, place) in all {
@@ -185,13 +207,14 @@ final class WallPlacesTests: XCTestCase {
             }
 
             if !(places.canRest && step == .rest) {
-                XCTAssertGreaterThanOrEqual(places.wall.width, 140, name(), line: line)
+                XCTAssertGreaterThanOrEqual(places.wall.width, places.panel == nil ? 140 : 60, name(), line: line)
                 XCTAssertEqual(places.wall.height, places.wall.width * 16 / 9, accuracy: 1.01, name(), line: line)
             }
 
             // The capsule and the row float over a picture that fills the window; everything else stands free.
-            var free: [(String, CGRect?)] = [("label", places.label), ("actions", places.actions), ("list", places.list),
-                                             ("fill", places.fill), ("row", places.row)]
+            var free: [(String, CGRect?)] = [("fill", places.fill), ("row", places.row), ("panel", places.panel)]
+            // What a panel covers is not shown.
+            if places.panel == nil { free += [("label", places.label), ("actions", places.actions), ("list", places.list)] }
             if !isAlone { free.append(("wall", places.wall)) }
             let parts = free.compactMap { part, place in place.map { (part, $0) } }
             for (at, one) in parts.enumerated() {
@@ -206,7 +229,7 @@ final class WallPlacesTests: XCTestCase {
                 XCTAssertFalse(crosses(small, places.row) || crosses(small, places.wall), "The small line in \(name())", line: line)
             }
             // At rest there is neither, touched there is one of them.
-            XCTAssertEqual(places.actions != nil || places.list != nil, !isAlone, name(), line: line)
+            if places.panel == nil { XCTAssertEqual(places.actions != nil || places.list != nil, !isAlone, name(), line: line) }
             if let list = places.list { XCTAssertGreaterThanOrEqual(list.height, 60, name(), line: line) }
         }
     }

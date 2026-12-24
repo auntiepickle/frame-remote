@@ -2,18 +2,10 @@ import Foundation
 import Network
 import Observation
 
-enum AppTab: Hashable, CaseIterable { case wall, collection, games, frame }
-
-/// What is pushed inside a tab.
-enum Place: Hashable {
-    case gallery(String), storage, piece(PieceKey), hanging
-    case filter(FilterTarget), night, connection, appSettings
-}
-
 /// The frame in use, and where in the app one is.
 @MainActor @Observable
 final class AppModel {
-    /// What covers the tabs.
+    /// What covers everything.
     enum Sheet: Hashable, Identifiable {
         case pin, find, sending([URL]), note
         var id: Self { self }
@@ -21,12 +13,9 @@ final class AppModel {
 
     /// nil: the first start.
     private(set) var store: FrameStore?
-    var tab = AppTab.wall
-    /// Each tab keeps where it was.
-    private(set) var trails: [AppTab: Trail] = [:]
+    /// What is open over the wall, the last one in front.
+    private(set) var way: [Place] = []
     var sheet: Sheet?
-    /// The picture alone, over everything.
-    var alone: PieceKey?
     let pictures: PictureStore
     let outbox: Outbox
 
@@ -119,32 +108,19 @@ final class AppModel {
 
     // MARK: Going somewhere
 
-    func trail(_ tab: AppTab) -> Trail { trails[tab] ?? Trail(beginsWithList: tab != .wall) }
+    /// A button of the row. From deeper in the same place it leads to its beginning, and there a second tap closes it.
+    func go(to place: Place) { way = way == [place] ? [] : [place] }
 
-    /// In the tab in front, over everything that is open there.
-    func open(_ place: Place) { change { $0.open(place) } }
-
-    /// In the tab in front, from a list: takes the place of what was chosen in it before. nil: the tab's first page.
-    func choose(_ place: Place, in list: Place?) { change { $0.choose(place, in: list) } }
-
-    /// The tab's stack was changed by iOS: Back, or the swipe.
-    func stack(_ tab: AppTab, is shown: [Place], _ pages: Pages) {
-        var trail = self.trail(tab)
-        trail.stackIs(shown, areTwo: pages.areTwo)
-        trails[tab] = trail
+    /// Over what is open.
+    func open(_ place: Place) {
+        if way.last != place { way.append(place) }
     }
 
-    private func change(_ step: (inout Trail) -> Void) {
-        var trail = self.trail(tab)
-        step(&trail)
-        trails[tab] = trail
-    }
+    func back() { _ = way.popLast() }
 
     func goToWall() {
-        alone = nil
         sheet = nil
-        trails[.wall] = nil
-        tab = .wall
+        way = []
     }
 
     // MARK: Frames
@@ -176,10 +152,8 @@ final class AppModel {
         pictures.api = nil
         pictures.can = nil
         pictures.piece = nil
-        trails = [:]
-        tab = .wall
+        way = []
         sheet = nil
-        alone = nil
     }
 
     private func open(_ record: FrameRecord, pin: String?) {
@@ -209,7 +183,7 @@ final class AppModel {
     }
 
     /// Two frames can have pieces of the same name, so each has a folder of its own.
-    private static func pictures(of frame: UUID?) -> URL {
+    static func pictures(of frame: UUID?) -> URL {
         URL.cachesDirectory.appending(path: "pictures/" + (frame?.uuidString ?? "none"), directoryHint: .isDirectory)
     }
 
@@ -234,9 +208,9 @@ final class AppModel {
             if let pin = arguments.pin, let store { Task { try? await store.unlock(pin) } }
         }
         switch arguments.open {
-        case .collection?: tab = .collection
-        case .games?: tab = .games
-        case .frame?: tab = .frame
+        case .collection?: go(to: .collection)
+        case .games?: go(to: .games)
+        case .frame?: go(to: .frame)
         case .sending?: sheet = .sending([])
         case .note?: sheet = .note
         case .wall?, nil: break

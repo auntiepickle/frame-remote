@@ -49,6 +49,12 @@ extension WallSurface {
         return wanted
     }
 
+    /// The piece whose panel is open.
+    var viewed: PieceKey? {
+        if case .piece(let key)? = model.way.last { return key }
+        return nil
+    }
+
     /// What of `going` matters for the picture held in front: not how far it is.
     private struct Coming: Equatable {
         var key: PieceKey?
@@ -57,8 +63,8 @@ extension WallSurface {
         var isFailed = false
         var isKnown = false
 
-        init(_ going: Going?, isKnown: Bool) {
-            key = going?.key
+        init(_ going: Going?, _ key: PieceKey?, isKnown: Bool) {
+            self.key = key
             title = going?.title
             isThere = going != nil
             if case .failed? = going?.step { isFailed = true }
@@ -68,25 +74,27 @@ extension WallSurface {
 
     // MARK: What a tap does
 
-    var deeds: WallDeeds {
-        let piece = screen.piece, key = piece?.key
+    /// For the piece that is shown on the wall, or for the one whose panel is open.
+    func deeds(for piece: WallPiece?) -> WallDeeds {
+        let key = piece?.key
         let current = store.state?.media?.current.flatMap { $0.key == key ? $0 : nil }, known = key.flatMap { store.pieces[$0] }
         let isLess = (current?.less ?? known?.less) == true, isMore = (current?.favourite ?? known?.favourite) == true
         var deeds = WallDeeds(piece: piece, isLess: isLess, isMore: isMore)
         deeds.isLost = isLost
         deeds.canGoBack = store.state?.media?.history?.back != 0
         deeds.previous = {
-            screen.forgetAnswer()
+            goOn()
             store.previous()
         }
         deeds.next = {
-            screen.forgetAnswer()
+            goOn()
             store.next()
         }
         guard let piece else { return deeds }
         deeds.isLessWaiting = store.isWaiting(.less(piece.key))
         deeds.isMoreWaiting = store.isWaiting(.heart(piece.key))
-        deeds.isResting = !isLost && (screen.isWaiting || screen.coming != nil || store.isWaiting(.takenDown(piece.key)))
+        let isOther = piece.key != screen.piece?.key
+        deeds.isResting = !isLost && (store.isWaiting(.takenDown(piece.key)) || !isOther && (screen.isWaiting || screen.coming != nil))
         deeds.less = {
             store.setLess(!isLess, piece.key)
             say(.less, if: !isLess && store.isWaiting(.less(piece.key)))
@@ -97,9 +105,17 @@ extension WallSurface {
         }
         deeds.takeDown = {
             store.takeDown(piece.key)
-            say(.takenDown(piece), if: store.isWaiting(.takenDown(piece.key)))
+            let isSent = store.isWaiting(.takenDown(piece.key))
+            say(.takenDown(piece), if: isSent)
+            if isSent, viewed == piece.key { model.back() }
         }
         return deeds
+    }
+
+    /// The wall goes on, and nobody looks at another piece any more.
+    private func goOn() {
+        screen.forgetAnswer()
+        if viewed != nil { model.goToWall() }
     }
 
     /// Only for what the store has taken on: what it cannot send, it says by itself.
@@ -123,7 +139,7 @@ extension WallSurface {
         case .unlock: model.sheet = .pin
         case .find: model.sheet = .find
         case .settings: if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
-        case .collection: withAnimation(Motion.place(isReduced)) { model.tab = .collection }
+        case .collection: model.go(to: .collection)
         }
     }
 
@@ -132,11 +148,13 @@ extension WallSurface {
     /// Everything here ends with the view.
     func work(_ view: some View, isInSight: Bool) -> some View {
         let wanted = wish(isInSight: isInSight)
-        let coming = store.going?.key.flatMap { store.pieces[$0] }, hanging = store.state?.media?.current?.key
+        let hanging = store.state?.media?.current?.key
+        let held = store.going == nil ? viewed : store.going?.key
+        let known = held.flatMap { store.pieces[$0] }
         return clocks(view)
             .task(id: wanted) { await screen.hang(wanted, model.pictures, isReduced: isReduced) }
-            .task(id: Coming(store.going, isKnown: coming != nil)) {
-                await screen.hold(store.going, coming, model.pictures, hanging: hanging, isReduced: isReduced)
+            .task(id: Coming(store.going, held, isKnown: known != nil)) {
+                await screen.hold(store.going, held, known, model.pictures, hanging: hanging, isReduced: isReduced)
             }
             .task(id: store.link == .fresh && hanging.map { store.pieces[$0] == nil } == true) {
                 // A piece that is newer than the lists. The store asks for them once a minute at most.
@@ -149,6 +167,8 @@ extension WallSurface {
                 screen.darkUntil = hours == nil ? nil : DarkHours.end(store.state?.config, from: Date())
             }
             .onChange(of: isInSight, initial: true) { store.pace = isInSight ? .wall : .screen }
+            // What covers the whole screen may count as its end, and the change above is then not told again.
+            .onAppear { store.pace = isInSight ? .wall : .screen }
             .onDisappear { store.pace = .none }
             .sensoryFeedback(.success, trigger: screen.hasArrived) { _, isNew in isNew }
             .onChange(of: WallWords.line(now)) { old, line in

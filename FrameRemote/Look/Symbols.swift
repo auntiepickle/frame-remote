@@ -13,6 +13,8 @@ enum Symbols {
     static let done = "xmark"
     static let power = "power"
     static let silent = "wifi.slash"
+    /// The last digit again.
+    static let delete = "delete.left.fill"
 
-    static let all = [previous, next, less, takeDown, more, collection, games, frame, whole, done, power, silent]
+    static let all = [previous, next, less, takeDown, more, collection, games, frame, whole, done, power, silent, delete]
 }

@@ -46,7 +46,7 @@ struct WallSurface: View {
 
     var body: some View {
         let places = self.places
-        work(whole(places), isInSight: places.map { !hidesWall($0) } ?? false)
+        work(whole(places), isInSight: places.map { !isCovered($0) } ?? false)
             .onChange(of: isSpoken, initial: true) {
                 // What cannot be seen cannot be found by a tap on the picture.
                 if isSpoken { isTouched = true }
@@ -62,6 +62,7 @@ struct WallSurface: View {
                 WallGround(light: screen.light, isOff: isOff, isLost: isLost)
                 if let places { parts(places) }
             }
+            .animation(Motion.place(isReduced), value: model.way)
             .ignoresSafeArea()
         }
         .ignoresSafeArea(.keyboard)
@@ -76,45 +77,69 @@ struct WallSurface: View {
         guard let measure, measure.window.size.width > 0 else { return nil }
         let space = WallSpace(size: measure.window.size, safe: measure.safe, column: columnEdge, isLargeText: letters.isAccessibilitySize,
                               letters: hundred / 100, folds: measure.window.folds)
+        if let panel = model.way.last?.panel { return WallPlaces.at(space, .panel(panel)) }
         return WallPlaces.at(space, isTouched ? .touched : screen.isWhole && !isOff ? .whole : .rest)
     }
 
     // MARK: Where one is
 
-    /// Collection, Games or Frame.
-    private var isOpen: Bool { model.tab != .wall }
+    private var isOpen: Bool { !model.way.isEmpty }
 
-    private func hidesWall(_ places: WallPlaces) -> Bool { isOpen && places.page == places.content }
-
-    /// A page stands where this would be. Where it covers the whole window, everything stays below it.
-    private func isTaken(_ place: CGRect, _ places: WallPlaces) -> Bool {
-        isOpen && !hidesWall(places) && place.intersects(places.page)
+    /// Whether the last page is to be seen: a panel takes its place where there is no room for both.
+    private func hasPage(_ places: WallPlaces) -> Bool {
+        guard model.way.contains(where: { $0.panel == nil }) else { return false }
+        return places.panel.map { !$0.intersects(places.page) } ?? true
     }
 
+    /// A page has the whole window.
+    private func isCovered(_ places: WallPlaces) -> Bool { hasPage(places) && places.page == places.content }
+
+    /// A page or a panel stands where this would be. Below a page that covers the window everything stays as it is.
+    private func isTaken(_ place: CGRect, _ places: WallPlaces) -> Bool {
+        if isCovered(places) { return false }
+        return (hasPage(places) && place.intersects(places.page)) || places.panel.map { place.intersects($0) } == true
+    }
+
+    /// The picture steps back, or fills the screen again.
     private func touch(_ isTouched: Bool) {
         withAnimation(Motion.place(isReduced)) { self.isTouched = isTouched }
     }
 
-    /// A second tap on the open one closes it.
-    private func go(_ place: AppTab) {
-        withAnimation(Motion.place(isReduced)) { model.tab = model.tab == place ? .wall : place }
+    /// Whatever is open goes, and the picture has the screen.
+    private func fill() {
+        model.goToWall()
+        touch(false)
     }
 
     // MARK: What is there
 
     @ViewBuilder private func parts(_ places: WallPlaces) -> some View {
-        let line = WallWords.line(now), isHidden = hidesWall(places)
+        let line = WallWords.line(now), isHidden = isCovered(places)
         Group {
             pictures(places)
             words(places, line)
         }
         .accessibilityHidden(isHidden)
-        if isOpen { page(places) }
+        pages(places)
         GlassTogether(spacing: 4) {
-            WallRow(places: [.collection, .games, .frame], open: model.tab, deeds: deeds,
-                    hasArrows: columnEdge == nil && !isHidden) { go($0) }
+            WallRow(places: Place.first, open: model.way.first, deeds: deeds(for: screen.piece),
+                    hasArrows: columnEdge == nil && !isHidden) { model.go(to: $0) }
         }
         .at(places.row)
+        if let line { said(line, places) }
+        if let place = model.way.last, let panel = places.panel {
+            let piece = viewed.map { viewedPiece($0) }
+            PlacePanel(store: store, place: place, piece: piece, line: line, deeds: deeds(for: piece), act: { act($0) },
+                       back: { model.back() }, done: { model.goToWall() })
+                .at(panel)
+                .transition(arriving)
+        }
+    }
+
+    /// The one whose panel is open, by the name that it has on its page.
+    private func viewedPiece(_ key: PieceKey) -> WallPiece {
+        if let piece = screen.piece, piece.key == key { return piece }
+        return WallWords.piece(key, title: nil, store.pieces[key])
     }
 
     @ViewBuilder private func pictures(_ places: WallPlaces) -> some View {
@@ -122,17 +147,17 @@ struct WallSurface: View {
         WallPicture(image: screen.image, isOff: isOff, isLost: isLost, isBehind: isBehind && !isOff,
                     isFree: places.wall != places.content && !isOff,
                     isAwaited: store.link == .asking || (store.link == .fresh && screen.piece != nil))
-            .onTapGesture { if places.canRest { touch(!isTouched) } }
+            .onTapGesture { step(places) }
             .accessibilityElement()
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(places.canRest ? [.isImage, .isButton] : .isImage)
-            .accessibilityHint(!places.canRest ? "" : isTouched ? "Fills the screen" : "Shows what you can do")
+            .accessibilityHint(!places.canRest ? "" : isTouched || isOpen ? "Fills the screen" : "Shows what you can do")
             // Not by a tap in its middle: the button that turns the screen on stands there.
-            .accessibilityAction { if places.canRest { touch(!isTouched) } }
+            .accessibilityAction { step(places) }
             .accessibilityIdentifier("wall.picture")
             .at(places.wall)
         if isOff {
-            TurnOn(reason: places.canRest && !isTouched ? WallWords.off(now) : nil, isSmall: places.wall.width < 200) {
+            TurnOn(reason: places.capsule != nil ? WallWords.off(now) : nil, isSmall: places.wall.width < 200) {
                 store.setScreen(true)
             }
             .at(places.wall)
@@ -149,6 +174,12 @@ struct WallSurface: View {
         }
     }
 
+    /// A tap on the picture.
+    private func step(_ places: WallPlaces) {
+        guard places.canRest else { return }
+        if isOpen { fill() } else { touch(!isTouched) }
+    }
+
     /// The picture's name for VoiceOver.
     private var spoken: String {
         guard let piece = screen.piece else { return "The wall" }
@@ -161,21 +192,25 @@ struct WallSurface: View {
             SmallLine(title: piece.title, time: WallWords.small(now)).at(small).transition(fading)
         }
         if let label = places.label, !isTaken(label, places) {
-            WallLabel(piece: piece, line: line, isTight: places.isTight) { act($0) }.at(label).transition(fading)
+            // What only comes next has no page of its own yet.
+            let hasMore = screen.coming == nil && screen.piece != nil
+            WallLabel(piece: piece, line: line, isTight: places.isTight, open: hasMore ? { openPiece() } : nil) { act($0) }
+                .at(label)
+                .transition(fading)
         }
         GlassTogether(spacing: 4) {
             ZStack(alignment: .topLeading) {
                 Color.clear.allowsHitTesting(false)
                 if let actions = places.actions, !isTaken(actions, places) {
-                    WallActions(deeds: deeds).at(actions).transition(fading)
+                    WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(fading)
                 }
                 if let list = places.list, !isTaken(list, places) {
-                    WallList(piece: piece, line: line, deeds: deeds) { act($0) }.at(list).transition(fading)
+                    WallList(piece: piece, line: line, deeds: deeds(for: screen.piece)) { act($0) }.at(list).transition(fading)
                 }
-                if let fill = places.fill {
-                    RoundButton("Fill the screen", Symbols.whole, size: 44) { touch(false) }
+                if let corner = places.fill {
+                    RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
                         .accessibilityIdentifier("wall.fill")
-                        .at(fill)
+                        .at(corner)
                         .transition(fading)
                 }
                 if let capsule = places.capsule, let line, let short = line.short {
@@ -185,27 +220,56 @@ struct WallSurface: View {
         }
     }
 
-    private func page(_ places: WallPlaces) -> some View {
-        let isWhole = hidesWall(places)
-        return PlacePage(place: model.tab, isWhole: isWhole, top: isWhole ? max(20, measure?.safe.top ?? 0) : 0,
-                         foot: max(0, places.page.maxY - places.row.minY + 8), hasDone: columnEdge == nil) { go(.wall) }
-            .at(places.page)
-            .transition(isReduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .move(edge: .bottom)))
+    private func openPiece() {
+        if let piece = screen.piece { model.open(.piece(piece.key)) }
+    }
+
+    /// The pages lie over each other, and each stays as it was left while another is in front.
+    @ViewBuilder private func pages(_ places: WallPlaces) -> some View {
+        let open = model.way.enumerated().filter { $0.element.panel == nil }.map { OpenPage(at: $0.offset, place: $0.element) }
+        let isShown = hasPage(places), isWhole = places.page == places.content
+        ForEach(open) { page in
+            let isFront = isShown && page == open.last
+            PlacePage(store: store, place: page.place, isWhole: isWhole, width: places.page.width,
+                      top: isWhole ? max(20, measure?.safe.top ?? 0) : 0, foot: max(0, places.page.maxY - places.row.minY + 8),
+                      isFirst: page == open.first, hasDone: columnEdge == nil,
+                      back: { model.back() }, done: { model.goToWall() })
+                .at(places.page)
+                .opacity(isFront ? 1 : 0)
+                .allowsHitTesting(isFront)
+                .accessibilityHidden(!isFront)
+                .transition(arriving)
+        }
+    }
+
+    /// Over a page, where neither label nor capsule is to be seen. A panel says it by itself.
+    @ViewBuilder private func said(_ line: WallLine, _ places: WallPlaces) -> some View {
+        let hasNoLabel = places.label.map { isTaken($0, places) } ?? true
+        if places.panel == nil, hasPage(places), hasNoLabel || isCovered(places), let short = line.short {
+            GlassTogether(spacing: 4) {
+                WallCapsule(line: line, text: short) { act($0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .at(places.message)
+            .transition(fading)
+        }
     }
 
     private var fading: AnyTransition { .opacity.animation(Motion.words(isReduced)) }
+    private var arriving: AnyTransition {
+        isReduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .move(edge: .bottom))
+    }
 
     /// The Duo's column: from the top the way back, at the foot the two arrows.
     private func columnItems(_ places: WallPlaces?) -> [BarItem] {
         guard let places else { return [] }
         var items: [BarItem] = []
-        if isOpen {
-            items.append(BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { go(.wall) })
-        } else if places.canRest, isTouched {
-            items.append(BarItem(title: "Fill the screen", symbol: Symbols.whole, place: .pinned) { touch(false) })
+        if hasPage(places) {
+            items.append(BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { model.goToWall() })
+        } else if places.canRest, isTouched || isOpen {
+            items.append(BarItem(title: "Fill the screen", symbol: Symbols.whole, place: .pinned) { fill() })
         }
-        if hidesWall(places) { return items }
-        let deeds = self.deeds
+        if isCovered(places) { return items }
+        let deeds = self.deeds(for: screen.piece)
         return items + [
             BarItem(title: Words.previous, symbol: Symbols.previous, isEnabled: deeds.canGoBack || deeds.isLost, act: deeds.previous),
             BarItem(title: Words.next, symbol: Symbols.next, isImportant: true, act: deeds.next)
@@ -213,9 +277,9 @@ struct WallSurface: View {
     }
 }
 
-private extension View {
-    /// From the upper left corner of the window.
-    func at(_ place: CGRect) -> some View {
-        frame(width: place.width, height: place.height).offset(x: place.minX, y: place.minY)
-    }
+/// The same place can be open twice, one far behind the other.
+private struct OpenPage: Identifiable, Hashable {
+    let at: Int
+    let place: Place
+    var id: Self { self }
 }

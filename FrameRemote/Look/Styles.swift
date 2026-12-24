@@ -18,3 +18,10 @@ enum Styles {
     /// Below a symbol. The smallest there is.
     static let small = Font.footnote.weight(.semibold)
 }
+
+extension View {
+    /// Its place in the window, counted from the upper left corner.
+    func at(_ place: CGRect, _ alignment: Alignment = .center) -> some View {
+        frame(width: place.width, height: place.height, alignment: alignment).offset(x: place.minX, y: place.minY)
+    }
+}

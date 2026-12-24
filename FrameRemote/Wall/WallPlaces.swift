@@ -19,13 +19,15 @@ struct WallSpace: Equatable {
 struct WallPlaces: Equatable {
     enum Form { case upright, beside, above }
 
-    /// What is asked for. Only the upright form knows the first two.
-    enum Step {
+    /// What is asked for. Only the upright form knows the first two; the others are "touched" always.
+    enum Step: Equatable {
         /// The picture alone, as large as the window.
         case rest
         /// The picture alone, with nothing of it cut.
         case whole
         case touched
+        /// A panel stands below the picture, or in the place of its words.
+        case panel(Panel)
     }
 
     var form: Form
@@ -43,11 +45,14 @@ struct WallPlaces: Equatable {
     var list: CGRect? = nil
     /// The round button that fills the screen; nil also where it stands in the column.
     var fill: CGRect? = nil
+    var panel: CGRect? = nil
     /// At rest: where the capsule goes that says what has to be said, and the small line below a whole picture.
     var capsule: CGRect? = nil
     var small: CGRect? = nil
-    /// Where Collection, Games and Frame open.
+    /// Where a page opens, as Collection and Games.
     var page: CGRect
+    /// While a page lies over the words: what has to be said all the same, in the page's lower end.
+    var message = CGRect.zero
     /// The label has a little less height than its lines would like.
     var isTight = false
 
@@ -63,8 +68,13 @@ struct WallPlaces: Equatable {
 
     static func at(_ space: WallSpace, _ step: Step) -> WallPlaces {
         let area = Area(space)
-        if let lying = area.lyingFold { return above(area, space, lying) }
-        if let upright = area.uprightFold { return beside(area, space, upright) }
+        var panel: Panel?
+        if case .panel(let wanted) = step {
+            panel = wanted
+            panel?.height *= space.letters
+        }
+        if let lying = area.lyingFold { return above(area, space, lying, panel) }
+        if let upright = area.uprightFold { return beside(area, space, upright, panel) }
 
         let label = (area.hasColumn ? 124 : 133) * space.letters
         let picture = fitted(area, top: area.top + 4, bottom: area.rowTop - 10 - tiles - 8 - label.rounded() - 12, most: area.width - 116)
@@ -72,34 +82,41 @@ struct WallPlaces: Equatable {
         let canBeBeside = area.width - area.margin - 16 - words - gap >= least && area.rowTop >= 226
         // An upright window only when it is too low for a picture above ordinary words.
         let isBeside = canBeBeside && (!area.isUpright || (!canStand && !space.isLargeText))
-        if isBeside { return beside(area, space, nil) }
-        return upright(area, step, picture: canStand ? picture : nil, labelHeight: label)
+        if isBeside { return beside(area, space, nil, panel) }
+        return upright(area, space, step, picture: canStand ? picture : nil, labelHeight: label)
     }
 
     // MARK: The forms
 
     /// `picture` nil: label and actions have no room, so they are a list.
-    private static func upright(_ area: Area, _ step: Step, picture: CGRect?, labelHeight: CGFloat) -> WallPlaces {
+    private static func upright(_ area: Area, _ space: WallSpace, _ step: Step, picture: CGRect?, labelHeight: CGFloat) -> WallPlaces {
         let words = area.words
         var places = WallPlaces(form: .upright, content: area.content, row: rect(words.minX + 12, area.rowTop, words.width - 24, rowHeight),
                                 page: area.content, isTight: area.hasColumn)
-        if step != .touched {
-            places.capsule = rect(words.minX + 12, area.rowTop - 12 - 52, words.width - 24, 52)
-        }
+        places.message = rect(words.minX + 12, area.rowTop - 12 - 52, words.width - 24, 52)
         switch step {
         case .rest:
+            places.capsule = places.message
             places.wall = area.content
             let room = area.rowTop - 26 - (area.top + 6)
             let width = min((area.width * 0.78).rounded(), (room * 9 / 16).rounded(.down)), height = (width * 16 / 9).rounded()
             places.held = rect(area.left + (area.width - width) / 2, max(area.top + 6, (area.rowTop - 78 - height) / 2 + area.top / 2),
                                width, height)
         case .whole:
+            places.capsule = places.message
             places.wall = fitted(area, top: area.top, bottom: area.rowTop - 44, most: area.width - 16)
             places.small = rect(area.left + 16, places.wall.maxY + 6, area.width - 32, 30)
             places.held = inner(places.wall)
-        case .touched:
+        case .touched, .panel:
             if !area.hasColumn { places.fill = rect(area.right - 56, area.top + 4, 44, 44) }
-            if let picture {
+            if case .panel(let panel) = step, picture != nil {
+                // The picture keeps 178, as long as the panel keeps 200.
+                let most = min(((area.rowTop - area.top) * panel.share).rounded(), max(200, area.rowTop - area.top - 206))
+                let height = min((panel.height * space.letters).rounded(), most)
+                let place = rect(words.minX + 8, area.rowTop - 10 - height, words.width - 16, height)
+                places.panel = place
+                places.wall = fitted(area, top: area.top + 4, bottom: place.minY - 14, most: area.width - 116)
+            } else if let picture {
                 places.wall = picture
                 places.label = rect(words.minX + 24, picture.maxY + 12, words.width - 48, labelHeight)
                 places.actions = rect(words.minX + 14, area.rowTop - 10 - tiles, words.width - 28, tiles)
@@ -109,7 +126,8 @@ struct WallPlaces: Equatable {
                 let height = min(284, max(249, area.rowTop - 10 - 200 - 14 - top))
                 places.wall = fitted(area, top: top, bottom: top + height, most: 160)
                 let below = places.wall.maxY + 14
-                places.list = rect(words.minX + 8, below, words.width - 16, area.rowTop - 10 - below)
+                let rest = rect(words.minX + 8, below, words.width - 16, area.rowTop - 10 - below)
+                if case .panel = step { places.panel = rest } else { places.list = rest }
             }
             places.held = inner(places.wall)
         }
@@ -117,7 +135,7 @@ struct WallPlaces: Equatable {
         return places
     }
 
-    private static func beside(_ area: Area, _ space: WallSpace, _ fold: Fold?) -> WallPlaces {
+    private static func beside(_ area: Area, _ space: WallSpace, _ fold: Fold?, _ panel: Panel?) -> WallPlaces {
         // On the Duo the picture stands free, else it is as high as the window.
         let margin = fold == nil ? area.margin : 20
         let isLow = space.size.height < 500
@@ -154,12 +172,16 @@ struct WallPlaces: Equatable {
         // On a wide iPad a page has a place of its own, beside the words.
         let free = left + width + 36
         if area.right - 32 - free >= 300 { places.page = rect(free, top, area.right - 32 - free, area.content.maxY - top) }
+        if let panel {
+            places.panel = instead(of: places.label, panel, rect(left - 8, top, width + 16, area.rowTop - 12 - top))
+        }
+        places.message = foot(of: places.page)
         places.held = inner(wall)
         places.running = running(places)
         return places
     }
 
-    private static func above(_ area: Area, _ space: WallSpace, _ fold: Fold) -> WallPlaces {
+    private static func above(_ area: Area, _ space: WallSpace, _ fold: Fold, _ panel: Panel?) -> WallPlaces {
         let words = area.words, top = fold.frame.maxY + 12, room = area.rowTop - 10 - top
         let label = (133 * space.letters).rounded()
         var places = WallPlaces(form: .above, content: area.content, row: rect(words.minX + 12, area.rowTop, words.width - 24, rowHeight),
@@ -171,12 +193,26 @@ struct WallPlaces: Equatable {
             places.label = rect(words.minX + 24, top, words.width - 48, label)
             places.actions = rect(words.minX + 14, top + label + 6, words.width - 28, tiles)
         }
+        if let panel { places.panel = instead(of: places.label, panel, rect(words.minX + 8, top, words.width - 16, room)) }
+        places.message = foot(of: places.page)
         places.held = inner(places.wall)
         places.running = running(places)
         return places
     }
 
     // MARK: Parts
+
+    /// The panel in the room of the words. The name of what hangs stays above it, if there is room for both.
+    private static func instead(of label: CGRect?, _ panel: Panel, _ room: CGRect) -> CGRect {
+        var place = room
+        if let label, !panel.hidesName, room.maxY - label.maxY - 6 >= min(panel.height, 300) {
+            place = rect(room.minX, label.maxY + 6, room.width, room.maxY - label.maxY - 6)
+        }
+        place.size.height = min(place.height, panel.height.rounded())
+        return place
+    }
+
+    private static func foot(of page: CGRect) -> CGRect { rect(page.minX + 8, page.maxY - 60, page.width - 16, 52) }
 
     /// The largest picture of 9:16 between two heights. One that would end on half a point is a little narrower, not wider.
     private static func fitted(_ area: Area, top: CGFloat, bottom: CGFloat, most: CGFloat, isCentred: Bool = false) -> CGRect {

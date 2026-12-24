@@ -5,6 +5,8 @@ struct WallLabel: View {
     let piece: WallPiece?
     let line: WallLine?
     let isTight: Bool
+    /// The title leads to what else there is about the piece. nil: nothing now.
+    let open: (() -> Void)?
     let act: (WallLine.Act) -> Void
     @Environment(\.accessibilityReduceMotion) private var isReduced
 
@@ -12,7 +14,16 @@ struct WallLabel: View {
         VStack(alignment: .leading, spacing: 0) {
             // One name fades into the other in the same place.
             ZStack(alignment: .topLeading) {
-                if let piece { name(piece).id(piece.key).transition(.opacity) }
+                if let piece {
+                    Button { open?() } label: { name(piece).contentShape(.rect) }
+                        .buttonStyle(Pressed())
+                        .allowsHitTesting(open != nil)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityHint(open == nil ? "" : "Shows more about it")
+                        .accessibilityIdentifier("wall.title")
+                        .id(piece.key)
+                        .transition(.opacity)
+                }
             }
             if let line {
                 TimeLine(line: line, isTight: isTight, act: act).padding(.top, isTight ? -8 : 0)
@@ -30,11 +41,13 @@ struct WallLabel: View {
                 .font(Styles.title)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("wall.title")
+                .multilineTextAlignment(.leading)
             if !piece.second.isEmpty {
-                Text(piece.second).font(Styles.second).foregroundStyle(Colors.faint).lineLimit(1)
-                    .accessibilityIdentifier("wall.second")
+                HStack(spacing: 6) {
+                    Text(piece.second).font(Styles.second).lineLimit(1)
+                    if open != nil { Image(systemName: Symbols.next).font(Styles.small).accessibilityHidden(true) }
+                }
+                .foregroundStyle(Colors.faint)
             }
         }
         // Its lines go before everything else, also where a point is missing.
@@ -43,7 +56,7 @@ struct WallLabel: View {
 }
 
 /// One thing is said, with at most one button.
-private struct TimeLine: View {
+struct TimeLine: View {
     let line: WallLine
     let isTight: Bool
     let act: (WallLine.Act) -> Void

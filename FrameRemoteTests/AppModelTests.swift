@@ -23,7 +23,7 @@ final class AppModelTests: XCTestCase {
         model.open(.storage)
         model.use(kitchen, pin: nil)
         XCTAssertEqual(model.store?.record.id, kitchen.id)
-        XCTAssertEqual(model.trails, [:])
+        XCTAssertEqual(model.way, [])
         XCTAssertEqual(try makeModel().store?.record.id, kitchen.id, "The same after the next start")
         model.forget(kitchen.id)
         XCTAssertEqual(model.store?.record.id, hall.id)
@@ -33,14 +33,30 @@ final class AppModelTests: XCTestCase {
 
     func testToTheWall() throws {
         let model = try makeModel()
-        model.tab = .collection
+        model.go(to: .collection)
         model.open(.gallery("One"))
         model.sheet = .note
-        model.alone = "a"
         model.goToWall()
-        XCTAssertEqual(model.tab, .wall)
+        XCTAssertEqual(model.way, [])
         XCTAssertNil(model.sheet)
-        XCTAssertNil(model.alone)
-        XCTAssertEqual(model.trail(.collection).steps, [.gallery("One")])
+    }
+
+    func testTheWay() throws {
+        let model = try makeModel()
+        model.go(to: .collection)
+        model.open(.gallery("One"))
+        model.open(.piece("a"))
+        model.open(.piece("a"))
+        XCTAssertEqual(model.way, [.collection, .gallery("One"), .piece("a")], "A second tap opens nothing twice")
+        model.back()
+        XCTAssertEqual(model.way, [.collection, .gallery("One")])
+        model.go(to: .collection)
+        XCTAssertEqual(model.way, [.collection], "To its beginning")
+        model.go(to: .games)
+        XCTAssertEqual(model.way, [.games])
+        model.go(to: .games)
+        XCTAssertEqual(model.way, [])
+        model.back()
+        XCTAssertEqual(model.way, [])
     }
 }

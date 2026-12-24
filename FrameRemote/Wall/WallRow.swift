@@ -2,12 +2,12 @@ import SwiftUI
 
 /// At the foot of the screen, always in the same place: back, the places, on. On the Duo the two arrows stand in iOS's own column.
 struct WallRow: View {
-    let places: [AppTab]
-    /// `.wall`: none of them.
-    let open: AppTab
+    let places: [Place]
+    /// The one that is open, or in which somebody has gone further.
+    let open: Place?
     let deeds: WallDeeds
     let hasArrows: Bool
-    let go: (AppTab) -> Void
+    let go: (Place) -> Void
 
     var body: some View {
         HStack(spacing: 7) {
@@ -41,7 +41,7 @@ struct WallRow: View {
 }
 
 private struct PlaceButton: View {
-    let place: AppTab
+    let place: Place
     let isOpen: Bool
     let act: () -> Void
     @Environment(\.dynamicTypeSize) private var letters
@@ -52,7 +52,7 @@ private struct PlaceButton: View {
         Button(action: act) {
             VStack(spacing: 1) {
                 Image(systemName: place.symbol).font(.system(size: hasWord ? 18 : 24, weight: .semibold)).frame(height: hasWord ? 21 : 30)
-                if hasWord { Text(place.word).font(Styles.small).lineLimit(1).minimumScaleFactor(0.75) }
+                if hasWord { Text(place.title).font(Styles.small).lineLimit(1).minimumScaleFactor(0.75) }
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .padding(.horizontal, 4)
@@ -61,40 +61,29 @@ private struct PlaceButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(Pressed())
-        .accessibilityLabel(place.word)
+        .accessibilityLabel(place.title)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label(place.word, systemImage: place.symbol) }
+        .accessibilityShowsLargeContentViewer { Label(place.title, systemImage: place.symbol) }
         .accessibilityIdentifier("place.\(place.name)")
     }
 }
 
-extension AppTab {
-    var word: String {
-        switch self {
-        case .wall: return Words.wall
-        case .collection: return Words.collection
-        case .games: return Words.games
-        case .frame: return Words.frame
-        }
-    }
-
-    /// `.wall` has no button: its screen lies below the others.
+/// Only the three of the row have a button.
+private extension Place {
     var symbol: String {
         switch self {
-        case .wall: return Symbols.whole
-        case .collection: return Symbols.collection
         case .games: return Symbols.games
         case .frame: return Symbols.frame
+        default: return Symbols.collection
         }
     }
 
     /// For tests.
-    fileprivate var name: String {
+    var name: String {
         switch self {
-        case .wall: return "wall"
-        case .collection: return "collection"
         case .games: return "games"
         case .frame: return "frame"
+        default: return "collection"
         }
     }
 }

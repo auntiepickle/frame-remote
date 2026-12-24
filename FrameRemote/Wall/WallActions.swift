@@ -21,22 +21,28 @@ struct WallDeeds {
     var next: @MainActor () -> Void = {}
 }
 
-/// Three things that can be done with a piece, on one piece of glass.
+/// Three things that can be done with a piece, on one piece of glass. In a panel each has a field of its own, for that is glass already.
 struct WallActions: View {
     let deeds: WallDeeds
+    var isInPanel = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Tile(title: Words.less, symbol: Symbols.less, name: "action.less", isOn: deeds.isLess, isWaiting: deeds.isLessWaiting,
-                 deeds: deeds, act: deeds.less)
-            Tile(title: Words.takeDown, symbol: Symbols.takeDown, name: "action.takeDown", isOn: nil, isWaiting: false, deeds: deeds,
-                 act: deeds.takeDown)
-            Tile(title: Words.heart, symbol: Symbols.more, name: "action.heart", isOn: deeds.isMore, isWaiting: deeds.isMoreWaiting,
-                 deeds: deeds, act: deeds.more)
+        if isInPanel {
+            tiles.frame(height: 64)
+        } else {
+            tiles.padding(5).frame(maxHeight: .infinity).onGlass(.rect(cornerRadius: 26, style: .continuous))
         }
-        .padding(5)
-        .frame(maxHeight: .infinity)
-        .onGlass(.rect(cornerRadius: 26, style: .continuous))
+    }
+
+    private var tiles: some View {
+        HStack(spacing: isInPanel ? 6 : 0) {
+            Tile(title: Words.less, symbol: Symbols.less, name: "action.less", isOn: deeds.isLess, isWaiting: deeds.isLessWaiting,
+                 hasField: isInPanel, deeds: deeds, act: deeds.less)
+            Tile(title: Words.takeDown, symbol: Symbols.takeDown, name: "action.takeDown", isOn: nil, isWaiting: false,
+                 hasField: isInPanel, deeds: deeds, act: deeds.takeDown)
+            Tile(title: Words.heart, symbol: Symbols.more, name: "action.heart", isOn: deeds.isMore, isWaiting: deeds.isMoreWaiting,
+                 hasField: isInPanel, deeds: deeds, act: deeds.more)
+        }
     }
 }
 
@@ -47,6 +53,7 @@ private struct Tile: View {
     /// nil: a button that does something, and is not on or off.
     let isOn: Bool?
     let isWaiting: Bool
+    let hasField: Bool
     let deeds: WallDeeds
     let act: @MainActor () -> Void
 
@@ -59,7 +66,7 @@ private struct Tile: View {
             }
             .foregroundStyle(isOn == true ? Colors.onInk : Colors.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isOn == true ? Colors.on : .clear, in: .rect(cornerRadius: 21, style: .continuous))
+            .background(isOn == true ? Colors.on : hasField ? Colors.fill : Color.clear, in: .rect(cornerRadius: 21, style: .continuous))
             .contentShape(.rect(cornerRadius: 21, style: .continuous))
         }
         .buttonStyle(Pressed())
