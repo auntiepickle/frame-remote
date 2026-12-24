@@ -67,11 +67,22 @@ if [[ "$what" == look ]]; then
   for class in "${@:4}"; do only+=("-only-testing:FrameRemoteUITests/$class"); done
   [[ $# -gt 3 ]] || only=(-only-testing:FrameRemoteUITests)
 fi
-passed=0
-xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build ${only[@]+"${only[@]}"} \
-  -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
-  -resultBundlePath "$result" | xcbeautify --renderer github-actions || passed=$?
+walk() {
+  passed=0
+  xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build ${only[@]+"${only[@]}"} \
+    -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
+    -resultBundlePath "$result" 2>&1 | tee "build/$slug.log" | xcbeautify --renderer github-actions || passed=$?
+}
+walk
+# A slow machine sometimes ends the tests' own program before the first test. That says nothing about the app: once more, from a fresh start.
+if [[ "$passed" != 0 ]] && grep -q 'never finished bootstrapping' "build/$slug.log"; then
+  echo "::warning::The tests did not start. Once more."
+  mv "$result" "$result.first" || true
+  xcrun simctl shutdown "$udid" || true
+  xcrun simctl bootstatus "$udid" -b > /dev/null
+  walk
+fi
 
 if [[ -d "$result" ]]; then
   xcrun xcresulttool export attachments --path "$result" --output-path "exported/$slug"

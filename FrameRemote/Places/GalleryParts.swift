@@ -65,7 +65,7 @@ struct GalleryMark: View {
     var body: some View {
         HStack(spacing: 8) {
             Circle().fill(Colors.accent).frame(width: 8, height: 8)
-            Text(Words.hanging).lineLimit(1)
+            Text(Words.hanging).lineLimit(1).minimumScaleFactor(0.7)
             if hasMenu { Image(systemName: Symbols.menu).font(Styles.small).padding(.leading, -2) }
         }
         .foregroundStyle(Colors.ink)
