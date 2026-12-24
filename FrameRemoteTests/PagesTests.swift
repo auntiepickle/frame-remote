@@ -45,4 +45,15 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(pages(669, 951, Fold(frame: place, isActive: false)), .one)
         XCTAssertEqual(pages(669, 951, Fold(frame: place, isActive: true)), .stacked(455, 496))
     }
+
+    func testColumns() {
+        let all: [(width: CGFloat, tiles: Int, cards: Int)] = [(280, 2, 2), (353, 3, 2), (694, 5, 4), (342, 3, 2), (554, 4, 3),
+                                                               (415, 3, 2), (629, 4, 3), (704, 5, 4), (377, 3, 2), (560, 4, 3)]
+        for one in all {
+            XCTAssertEqual(Columns.tiles(in: one.width, isLargeText: false), one.tiles, "\(one.width)")
+            XCTAssertEqual(Columns.cards(in: one.width, isLargeText: false), one.cards, "\(one.width)")
+        }
+        XCTAssertEqual(Columns.tiles(in: 200, isLargeText: true), 2)
+        XCTAssertEqual(Columns.cards(in: 353, isLargeText: true), 1)
+    }
 }

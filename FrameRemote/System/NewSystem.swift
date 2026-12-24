@@ -36,69 +36,6 @@ extension GeometryProxy {
 extension View {
     /// The buttons of the bars, in their order, and what is always behind "More".
     func bars(_ items: [BarItem], more: [BarItem] = []) -> some View { modifier(Bars(items: items, more: more)) }
-
-    /// In the iPhone Duo's column the buttons of this view stay, and the tabs shrink to the one that is open. By itself iOS does it the
-    /// other way round.
-    @ViewBuilder
-    func buttonsBeforeTabs() -> some View {
-        #if OLD_SDK
-        self
-        #else
-        if #available(iOS 27.1, *) { toolbarVerticalCompressionBehavior(.prefersToolbarItems) } else { self }
-        #endif
-    }
-
-    /// Above the tab bar, on the screens of every tab: what is under way. Goes on the TabView.
-    @ViewBuilder
-    func aboveTheTabs(isShown: Bool, @ViewBuilder _ content: () -> some View) -> some View {
-        if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: isShown, content: content)
-        } else {
-            // Before that an inset would lie under the bar: each screen puts it at its own foot, see `atTheFoot`.
-            self
-        }
-    }
-
-    /// For each screen of a tab: the same before iOS 26.1.
-    @ViewBuilder
-    func atTheFoot(isShown: Bool, @ViewBuilder _ content: () -> some View) -> some View {
-        if #available(iOS 26.1, *) {
-            self
-        } else {
-            safeAreaInset(edge: .bottom) { if isShown { content() } }
-        }
-    }
-
-    /// Search as a button of the bar that opens the field. Before iOS 26 the field stands under the title.
-    @ViewBuilder
-    func smallSearch() -> some View {
-        if #available(iOS 26.0, *) { searchToolbarBehavior(.minimize) } else { self }
-    }
-
-    /// A large title in the serif of the labels. Before iOS 26 the title is iOS's own letters.
-    @ViewBuilder
-    func serifTitle(_ title: String) -> some View {
-        if #available(iOS 26.0, *) {
-            navigationTitle(title).toolbar {
-                ToolbarItem(placement: .largeTitle) {
-                    Text(title).font(.largeTitle).fontDesign(.serif).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        } else {
-            navigationTitle(title)
-        }
-    }
-
-    /// A cover that grows out of the view marked by `growthStart`, and can be pulled back into it. Before iOS 18 it slides up.
-    @ViewBuilder
-    func growing(from id: String, in places: Namespace.ID) -> some View {
-        if #available(iOS 18.0, *) { navigationTransition(.zoom(sourceID: id, in: places)) } else { self }
-    }
-
-    @ViewBuilder
-    func growthStart(_ id: String, in places: Namespace.ID) -> some View {
-        if #available(iOS 18.0, *) { matchedTransitionSource(id: id, in: places) } else { self }
-    }
 }
 
 private struct Bars: ViewModifier {
@@ -128,10 +65,15 @@ private struct BarButton: View {
     let item: BarItem
 
     var body: some View {
-        // Only a plain button with a title and a symbol: iOS leaves any other view lying across.
-        Button(item.title, systemImage: item.isOn ? item.symbol + ".fill" : item.symbol, action: item.act)
-            .disabled(!item.isEnabled)
-            .accessibilityAddTraits(item.isOn ? .isSelected : [])
+        // Only a plain button or menu with a title and a symbol: iOS leaves any other view lying across.
+        if item.choices.isEmpty {
+            Button(item.title, systemImage: item.isOn ? item.symbol + ".fill" : item.symbol, action: item.act)
+                .disabled(!item.isEnabled)
+                .accessibilityAddTraits(item.isOn ? .isSelected : [])
+        } else {
+            Menu(item.title, systemImage: item.symbol) { MoreItems(items: item.choices) }
+                .disabled(!item.isEnabled)
+        }
     }
 }
 

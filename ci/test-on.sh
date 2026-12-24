@@ -2,9 +2,10 @@
 # On one simulator, with what build-for-testing made (-derivedDataPath build), and with the pretend frame on port 8080:
 #   test-on.sh "iPhone Duo" iphone-duo pictures     starts the app at each place and takes a picture of it: minutes, no test
 #   test-on.sh "iPhone Duo" iphone-duo tests        runs all tests, and keeps the pictures that they took
-#   test-on.sh "iPhone Duo" iphone-duo boxes        only the gray boxes (System/Boxes.swift), with a film of it all
+#   test-on.sh "iPhone 16" iphone-16 look           only the tests that go through the screens and take a picture of each state
 # An iPad's name may be given without its chip: "iPad mini".
-# They go into pictures/<slug>-<the third word>. For .github/workflows/ios.yml.
+# They go into pictures/<slug>-<the third word>. For .github/workflows. Port 8080 is the pretend frame with its drawn pieces, 8081 the
+# one with paintings (--paintings).
 set -euo pipefail
 device=$1 slug=$2 what=$3
 result="build/$slug.xcresult" pictures="pictures/$slug-$what"
@@ -18,6 +19,8 @@ udid="$(xcrun simctl list devices available -j | jq -r --arg device "$device" '
     | {udid, version: [($v.major | tonumber), ($v.minor | tonumber)]}
     | select(.version <= [27, 1]) ]
   | sort_by(.version) | last | .udid // empty')"
+# Xcode knows more phones than a machine has ready.
+[[ -n "$udid" ]] || udid="$(xcrun simctl create "$device" "$device")" || true
 if [[ -z "$udid" ]]; then
   echo "::error::This machine has no simulator called $device"
   xcrun simctl list devices available
@@ -44,42 +47,26 @@ if [[ "$what" == pictures ]]; then
       xcrun simctl io "$udid" screenshot ${screen:+--display="$screen"} "$pictures/$name${screen:+-screen-$screen}.png" || true
     done
   }
-  frame=(-testHost localhost:8080)
+  frame=(-testHost localhost:8081)
   # The names that -testOpen takes; more of them as the screens come.
   places=(wall)
-  picture test-page -testPage       # System/TestPage.swift: what only a run can answer
   for place in "${places[@]}"; do picture "$place" "${frame[@]}" -testOpen "$place"; done
-  xcrun simctl ui "$udid" appearance dark
-  for place in "${places[@]}"; do picture "$place-dark" "${frame[@]}" -testOpen "$place"; done
-  xcrun simctl ui "$udid" appearance light
+  xcrun simctl ui "$udid" increase_contrast enabled
+  for place in "${places[@]}"; do picture "$place-contrast" "${frame[@]}" -testOpen "$place"; done
+  xcrun simctl ui "$udid" increase_contrast disabled
   xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
   for place in "${places[@]}"; do picture "$place-largest" "${frame[@]}" -testOpen "$place"; done
   xcrun simctl ui "$udid" content_size large
   exit 0
 fi
 
-only=(-skip-testing:FrameRemoteUITests/BoxesTests) films=()
-if [[ "$what" == boxes ]]; then
-  only=(-only-testing:FrameRemoteUITests/BoxesTests)
-  set -m      # or the shell would start them deaf to the interruption that ends the film
-  for screen in "${screens[@]}"; do
-    xcrun simctl io "$udid" recordVideo --force ${screen:+--display="$screen"} "$pictures/film${screen:+-screen-$screen}.mov" &
-    films+=($!)
-  done
-  set +m
-fi
-
+only=()
+[[ "$what" != look ]] || only=(-only-testing:FrameRemoteUITests)
 passed=0
 xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build "${only[@]}" \
+  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build ${only[@]+"${only[@]}"} \
   -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
   -resultBundlePath "$result" | xcbeautify --renderer github-actions || passed=$?
-# Interrupted, not killed: only then simctl finishes the file.
-for film in ${films[@]+"${films[@]}"}; do kill -INT "$film" 2>/dev/null || true; done
-if [[ ${#films[@]} -gt 0 ]]; then
-  sleep 10
-  for film in "${films[@]}"; do kill -KILL "$film" 2>/dev/null || true; done
-fi
 
 if [[ -d "$result" ]]; then
   xcrun xcresulttool export attachments --path "$result" --output-path "exported/$slug"

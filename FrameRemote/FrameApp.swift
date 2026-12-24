@@ -24,17 +24,9 @@ struct FrameApp: App {
 
     @ViewBuilder private var first: some View {
         #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        Group {
-            if arguments.contains("-testPage") { TestPage() } else if arguments.contains("-testBoxes") { Boxes() } else { ground }
-        }
-        .inTestWindow()
+        RootView().environment(model).inTestWindow()
         #else
-        ground
+        RootView().environment(model)
         #endif
-    }
-
-    private var ground: some View {
-        Color("Ground").ignoresSafeArea()       // until the first screen's package puts it here
     }
 }

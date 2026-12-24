@@ -27,7 +27,9 @@ struct BarItem: Identifiable {
     var isEnabled = true
     /// Among the last to go into the overflow menu when the bar is short of room (from iOS 27 on).
     var isImportant = false
-    let act: @MainActor () -> Void
+    /// With these the button opens a menu, and does nothing by itself.
+    var choices: [BarItem] = []
+    var act: @MainActor () -> Void = {}
 
     /// Two entries of one menu never have the same title. When a title changes, the menu draws a new entry, which does no harm.
     var id: String { title }

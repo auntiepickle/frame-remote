@@ -49,6 +49,7 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
     --update 1.5.0     {"update": "1.5.0"}     that version waits to be installed (null: none)
     --no-cartridges    {"noCartridges": true}  the arcade holds none
     --empty            {"empty": true}         nothing is on the frame
+    --paintings        {"paintings": true}     four real paintings hang and nothing else: for pictures to show to people
     --groups other     {"groups": "other"}     the Collection has six other groups, which no app can know by name (or "today")
     --seed 7           {"seed": 7}             the same seed: the same losses, waits and order of pieces
 
@@ -130,7 +131,7 @@ FACETS = [
     ("plays", "Plays", [("part", "A part of the day"), ("holiday", "Holidays & dates"), ("weather", "Follows the weather")], False)]
 
 # ---- the pieces -------------------------------------------------------------------------------------------------------------------
-# (picture, album, file, type, title, what else). Every picture is drawn for this server. A credit that names a painter is on a
+# (picture, album, file, type, title, what else). Every picture of these is drawn for this server. A credit that names a painter is on a
 # stand-in, never on a painting.
 DRAWN = {"credit": "Drawn for the tests", "licence": "CC0-1.0", "link": "https://example.org/pictures"}
 STAND_IN = {"credit": "A stand-in, not the painting", "licence": "CC0-1.0", "link": "https://example.org/stand-ins"}
@@ -191,6 +192,21 @@ PIECES = [
     (None, "Uploads", "new_scene.py#new_scene", "scene", "New scene", {"error": "needs your OK", "needsConfirm": True}),
 ]
 CLIP_MS = 2400
+
+# In the place of the four of one folder, with "paintings". The pictures are CC0 from the Art Institute of Chicago, cut to 9:16.
+CHICAGO = "Art Institute of Chicago"
+
+
+def painting(pic, title, artist, date, number):
+    return "painting-" + pic, title, {"artist": artist, "date": date, "credit": CHICAGO, "licence": "Public domain (CC0)",
+                                      "link": "https://www.artic.edu/artworks/%d" % number}
+
+
+PAINTINGS_IN = "Quiet shores"
+PAINTINGS = [painting("shower", "Sudden Shower over Shin-\u014chashi Bridge", "Utagawa Hiroshige", "1857", 26545),
+             painting("moonlight", "Moonlight, \u00d6rebro", "Gustaf Fj\u00e6stad", "1897", 265481),
+             painting("furukawa", "Furukawa River, Hiroo", "Utagawa Hiroshige", "1856", 34029),
+             painting("drum-bridge", "Drum Bridge and Yuhi Hill at Meguro", "Utagawa Hiroshige", "1857", 26615)]
 
 # The galleries that are more than a folder: the frame's own, and one somebody made. Favourites comes by itself, with the first heart.
 GALLERIES = [
@@ -551,7 +567,7 @@ def window_text(a, b):
 
 CONDITIONS = {"pin": None, "delay": [0.0, 0.0], "loss": 0.0, "silent": None, "lose": None, "gone": 0.0, "busy": None, "starting": 0.0,
               "unknownName": False, "can": None, "pendingThumbs": 0.0, "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
-              "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False,
+              "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False, "paintings": False,
               "groups": "today", "seed": 1}
 CAN = ("sharp", "anyhost", "screen", "showfor", "uploadonce", "large", "coverrow")
 FOREVER = 1e9
@@ -577,7 +593,7 @@ def condition(k, v):
             v = int(v or 0)
         elif k in ("build", "interval"):
             v = None if v is None else float(v)
-        elif k in ("unknownName", "music", "noCartridges", "empty"):
+        elif k in ("unknownName", "music", "noCartridges", "empty", "paintings"):
             v = truth(v)
         elif k == "can":
             v = None if v is None else [str(x) for x in (v.split(",") if isinstance(v, str) else v) if x]
@@ -685,6 +701,12 @@ class Frame:
                 self.coming["seconds"] = v
             elif k == "note":
                 self.note = {"text": v, "style": self.note_style, "effect": self.note_effect, "dwell": 0, "until": 0} if v else None
+            elif k == "paintings" and v != before:
+                self.load_library()
+                if v:
+                    for p, painting in zip([p for p in self.pieces.values() if p["album"] == PAINTINGS_IN], PAINTINGS):
+                        p["pic"], p["title"], p["credit"] = painting
+                    self.selected = [PAINTINGS_IN]
             elif k == "empty" and v != before:
                 self.load_library()
                 if v:
@@ -2853,7 +2875,7 @@ def main():
         ap.add_argument("--" + k, type=int)
     for k in ("fail-show", "note", "update", "can"):
         ap.add_argument("--" + k)
-    for k in ("unknown-name", "game", "notice", "music", "no-cartridges", "empty"):
+    for k in ("unknown-name", "game", "notice", "music", "no-cartridges", "empty", "paintings"):
         ap.add_argument("--" + k, action="store_true", default=None)
     ap.add_argument("--groups", choices=sorted(GROUPS))
     a = ap.parse_args()

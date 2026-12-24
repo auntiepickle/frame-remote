@@ -2,7 +2,8 @@ name: Quick compile
 
 # Machines with Xcode 27 are scarce, those with an older Xcode are not. This finds most mistakes within minutes: everything but
 # the few parts that need the iOS 27 SDK, which OLD_SDK leaves out (FrameRemote/System/NewSystem.swift). It makes nothing to
-# install. "iOS app" remains the real test and comes after it. By hand only.
+# install. The screens are gone through once on an iPhone with iOS 26, for pictures to look at. "iOS app" remains the real test and
+# comes after it. By hand only.
 on:
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ jobs:
   compile:
     name: Compile and run the unit tests
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,10 +54,26 @@ jobs:
             -only-testing:FrameRemoteTests -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build \
             -resultBundlePath build/unit.xcresult | xcbeautify --renderer github-actions
 
+      - name: Start the pretend frames
+        run: ci/pretend.sh
+
+      - name: Go through the screens
+        run: ci/test-on.sh "iPhone 16" iphone-16 look
+
+      - name: Upload the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: look-iphone-16
+          path: pictures/iphone-16-look
+          if-no-files-found: ignore
+
       - name: Upload the results of a failed run
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: unit-results
-          path: build/unit.xcresult
+          path: |
+            build/*.xcresult
+            fakeframe*.log
           if-no-files-found: ignore

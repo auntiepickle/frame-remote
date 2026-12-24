@@ -8,8 +8,8 @@ name: iOS app
 on:
   workflow_dispatch:
     inputs:
-      boxes:
-        description: Only the gray boxes that show where iOS puts the bars (short)
+      pictures:
+        description: Only the pictures of every place, no tests and no app file (short)
         type: boolean
         default: false
 
@@ -50,57 +50,15 @@ jobs:
           xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build | xcbeautify --renderer github-actions
 
-      - name: Start the pretend frame
-        run: |
-          nohup python3 ci/fakeframe.py --port 8080 > fakeframe.log 2>&1 &
-          for _ in {1..30}; do
-            curl -fsS -m 2 -o /dev/null http://localhost:8080/health && break
-            sleep 1
-          done
-          curl -fsS -m 5 -o /dev/null http://localhost:8080/state || { cat fakeframe.log; exit 1; }
-
-      - name: Gray boxes on iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        run: ci/test-on.sh "iPhone Duo" iphone-duo boxes
-
-      - name: Upload the gray boxes of iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: boxes-iphone-duo
-          path: pictures/iphone-duo-boxes
-          if-no-files-found: warn
-
-      - name: Gray boxes on iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        run: ci/test-on.sh "iPhone 17e" iphone-17e boxes
-
-      - name: Upload the gray boxes of iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: boxes-iphone-17e
-          path: pictures/iphone-17e-boxes
-          if-no-files-found: warn
-
-      - name: Gray boxes on iPad Pro 13-inch
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        run: ci/test-on.sh "iPad Pro 13-inch" ipad-pro-13 boxes
-
-      - name: Upload the gray boxes of iPad Pro 13-inch
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.boxes }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: boxes-ipad-pro-13
-          path: pictures/ipad-pro-13-boxes
-          if-no-files-found: warn
+      - name: Start the pretend frames
+        run: ci/pretend.sh
 
       - name: Take pictures on iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/test-on.sh "iPhone Duo" iphone-duo pictures
 
       - name: Upload the pictures of iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: pictures-iphone-duo
@@ -108,11 +66,11 @@ jobs:
           if-no-files-found: warn
 
       - name: Take pictures on iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/test-on.sh "iPhone 17e" iphone-17e pictures
 
       - name: Upload the pictures of iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: pictures-iphone-17e
@@ -120,11 +78,11 @@ jobs:
           if-no-files-found: warn
 
       - name: Take pictures on iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ci/test-on.sh "iPhone 18 Pro Max" iphone-18-pro-max pictures
 
       - name: Upload the pictures of iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: pictures-iphone-18-pro-max
@@ -132,11 +90,11 @@ jobs:
           if-no-files-found: warn
 
       - name: Test on iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: ci/test-on.sh "iPhone Duo" iphone-duo tests
 
       - name: Upload the tests' pictures of iPhone Duo
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         uses: actions/upload-artifact@v7
         with:
           name: tests-iphone-duo
@@ -144,13 +102,13 @@ jobs:
           if-no-files-found: warn
 
       - name: Build for a real iPhone
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: |
           xcodebuild archive -project FrameRemote.xcodeproj -scheme FrameRemote -destination 'generic/platform=iOS' \
             -archivePath build/FrameRemote.xcarchive CODE_SIGNING_ALLOWED=NO | xcbeautify --renderer github-actions
 
       - name: Pack
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: |
           mkdir Payload
           cp -R build/FrameRemote.xcarchive/Products/Applications/FrameRemote.app Payload/
@@ -158,7 +116,7 @@ jobs:
           unzip -l FrameRemote-unsigned.ipa
 
       - name: Upload the app file
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         uses: actions/upload-artifact@v7
         with:
           name: FrameRemote-unsigned
@@ -167,11 +125,11 @@ jobs:
           compression-level: 0
 
       - name: Test on iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: ci/test-on.sh "iPhone 17e" iphone-17e tests
 
       - name: Upload the tests' pictures of iPhone 17e
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         uses: actions/upload-artifact@v7
         with:
           name: tests-iphone-17e
@@ -179,11 +137,11 @@ jobs:
           if-no-files-found: warn
 
       - name: Test on iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: ci/test-on.sh "iPhone 18 Pro Max" iphone-18-pro-max tests
 
       - name: Upload the tests' pictures of iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.boxes }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         uses: actions/upload-artifact@v7
         with:
           name: tests-iphone-18-pro-max
@@ -197,5 +155,5 @@ jobs:
           name: results
           path: |
             build/*.xcresult
-            fakeframe.log
+            fakeframe*.log
           if-no-files-found: ignore

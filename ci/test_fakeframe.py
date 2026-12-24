@@ -268,6 +268,17 @@ class Pictures(Case):
                     a = get("/cover?f=webp&" + "&".join("k%d=%s" % (i, q(k)) for i, k in enumerate(keys)))
                     self.assertEqual(a.status, 404 if any("torn-page" in k for k in keys) else 200, g["name"])
 
+    def test_paintings(self):
+        fake(paintings=True, can=["sharp", "large"])
+        titles = {f["title"] for a in get("/library.json").json["albums"] for f in a["files"] if a["name"] == "Quiet shores"}
+        self.assertEqual(len(titles), 4)
+        self.assertIn("Moonlight, \u00d6rebro", titles)
+        self.assertEqual(media()["current"]["credit"]["artist"], "Utagawa Hiroshige")
+        self.assertGreater(len(get("/preview.png?f=webp&w=1080").body), 60000)
+        self.assertIn(media()["upNext"]["title"], titles)
+        fake(paintings=False)
+        self.assertNotIn(media()["current"]["title"], titles)
+
     def test_not_changed(self):
         t = media()["current"]["mtime"]
         for path in ("/library.json", "/collection.json", "/thumb?key=%s&t=%d" % (q(FIRST), t),
@@ -335,7 +346,9 @@ class Pictures(Case):
     def test_the_pictures_are_small_enough(self):
         where = os.path.join(HERE, "fakeframe")
         sizes = {n: os.path.getsize(os.path.join(where, n)) for n in os.listdir(where)}
-        self.assertLess(sum(sizes.values()), 1.5e6)
+        paintings = sum(size for name, size in sizes.items() if name.startswith("painting-"))
+        self.assertLess(sum(sizes.values()) - paintings, 1.5e6)
+        self.assertLess(paintings, 0.8e6)
         self.assertLessEqual(max(s for n, s in sizes.items() if n.endswith("-clip.webp")), 40 * 1024)
 
 

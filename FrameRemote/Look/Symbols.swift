@@ -1,0 +1,18 @@
+/// iOS's own symbols, filled and heavy, one for each thing. A name that iOS does not know shows nothing at all, so a test asks for each.
+enum Symbols {
+    static let previous = "chevron.left"
+    static let next = "chevron.right"
+    static let less = "hand.thumbsdown.fill"
+    static let takeDown = "archivebox.fill"
+    static let more = "heart.fill"
+    static let collection = "square.grid.2x2.fill"
+    static let games = "gamecontroller.fill"
+    static let frame = "inset.filled.rectangle.portrait"
+    /// The picture alone again.
+    static let whole = "arrow.up.left.and.arrow.down.right"
+    static let done = "xmark"
+    static let power = "power"
+    static let silent = "wifi.slash"
+
+    static let all = [previous, next, less, takeDown, more, collection, games, frame, whole, done, power, silent]
+}
