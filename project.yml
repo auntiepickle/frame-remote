@@ -40,8 +40,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: FrameRemote/Info.plist
         CODE_SIGN_ENTITLEMENTS: FrameRemote/FrameRemote.entitlements
-        # There is no icon yet. XcodeGen would ask for one called AppIcon; put that name here when the catalog has it.
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        # The icon: a picture on the wall and its label, drawn for this app (a first draft).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
