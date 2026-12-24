@@ -19,10 +19,22 @@ defaults:
     shell: bash     # with -e and pipefail
 
 jobs:
+  # Four machines side by side: one after the other the screens alone take longer than an hour.
   compile:
-    name: Compile and run the unit tests
+    name: ${{ matrix.part }}
     runs-on: macos-26-intel
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: unit
+          - part: wall
+            classes: WallTests StartTests
+          - part: collection
+            classes: CollectionTests FindTests
+          - part: frame
+            classes: FrameTests GamesTests
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +54,7 @@ jobs:
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG OLD_SDK' | xcbeautify --renderer github-actions
 
       - name: Run the unit tests
+        if: ${{ matrix.part == 'unit' }}
         run: |
           # Any iPhone with the newest iOS that this machine has.
           udid="$(xcrun simctl list devices available -j | jq -r '
@@ -61,23 +74,27 @@ jobs:
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ci/pretend.sh
 
+      - name: Take a picture of each place
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'unit' }}
+        run: ci/test-on.sh "iPhone 16" iphone-16 pictures
+
       - name: Go through the screens
-        if: ${{ !cancelled() && steps.frames.outcome == 'success' }}
-        run: ci/test-on.sh "iPhone 16" iphone-16 look
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part != 'unit' }}
+        run: ci/test-on.sh "iPhone 16" iphone-16 look ${{ matrix.classes }}
 
       - name: Upload the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: look-iphone-16
-          path: pictures/iphone-16-look
+          name: look-iphone-16-${{ matrix.part }}
+          path: pictures
           if-no-files-found: ignore
 
       - name: Upload the results of a failed run
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: unit-results
+          name: results-${{ matrix.part }}
           path: |
             build/*.xcresult
             fakeframe*.log
