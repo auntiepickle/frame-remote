@@ -181,7 +181,8 @@ struct WallPlaces: Equatable {
             places.page = rect(free, top, area.right - 32 - free, area.content.maxY - top)
             places.hasPlaceForPage = true
         }
-        places.details = below(places.actions, area)
+        // On a phone on its side the name leads to a panel instead: what is left there is a strip at best.
+        places.details = isLow ? nil : below(places.actions, area)
         if let panel {
             places.panel = instead(of: places.label, panel, rect(left - 8, top, width + 16, area.rowTop - 12 - top))
         }

@@ -35,6 +35,7 @@ jobs:
           xcodegen generate
 
       - name: Compile
+        id: compile
         run: |
           xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
             -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 -derivedDataPath build \
@@ -54,10 +55,14 @@ jobs:
             -only-testing:FrameRemoteTests -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build \
             -resultBundlePath build/unit.xcresult | xcbeautify --renderer github-actions
 
+      # The pictures are taken also when a unit test fails: a round here costs twenty minutes.
       - name: Start the pretend frames
+        id: frames
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ci/pretend.sh
 
       - name: Go through the screens
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' }}
         run: ci/test-on.sh "iPhone 16" iphone-16 look
 
       - name: Upload the pictures
