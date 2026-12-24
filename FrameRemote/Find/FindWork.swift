@@ -2,7 +2,8 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// Asks for the frame, and does what `FindFlow` wants: one question at a time, and time only counts while the app is in front.
+/// Asks for the frame, and does what `FindFlow` wants. A question that stays without an answer is not waited for: on a weak link it may
+/// be lost, and the next one goes through. Time only counts while the app is in front.
 @MainActor @Observable
 final class FindWork {
     /// Every frame has this name at first.
@@ -15,6 +16,8 @@ final class FindWork {
         static let slow = 5.0
         /// After a question that came to nothing.
         static let rest = 1.0
+        /// After one that has no answer yet. It may still get one.
+        static let again = 2.4
         /// Below iOS's own question, and for a moment after it, everything looks refused.
         static let doubt = 2.0
         /// Between two questions while iOS says no.
@@ -69,8 +72,8 @@ final class FindWork {
         var past = 0.0, since = 0.0, rest = isRefused ? Seconds.refused : 0
         var wasAway = false
         var last = FrameError.noAnswer
-        var question: Question?
-        defer { question?.stop() }
+        var questions: [Question] = []
+        defer { questions.forEach { $0.stop() } }
 
         while !Task.isCancelled {
             if !isInFront {
@@ -81,20 +84,21 @@ final class FindWork {
                     wasAway = false
                     since = 0
                     rest = 0
-                    if question?.answer == nil || question?.answer?.error != nil {
-                        question?.stop()
-                        question = nil
+                    questions.removeAll { question in
+                        if question.answer?.state != nil { return false }
+                        question.stop()
+                        return true
                     }
                 }
-                if let answer = question?.answer {
-                    question = nil
-                    rest = isRefused ? Seconds.refused : Seconds.rest
-                    if let state = answer.state {
-                        self.state = state
-                        flow.answered(state, at: address)
-                        return
-                    }
-                    let error = answer.error ?? .noAnswer
+                if let state = questions.compactMap({ $0.answer?.state }).first {
+                    self.state = state
+                    flow.answered(state, at: address)
+                    return
+                }
+                let errors = questions.compactMap { $0.answer?.error }
+                questions.removeAll { $0.answer != nil }
+                for error in errors {
+                    rest = isRefused ? Seconds.refused : min(rest, Seconds.rest)
                     if isRefused {
                         if error != .networkRefused {
                             flow.goOn()
@@ -107,7 +111,11 @@ final class FindWork {
                         last = error
                     }
                 }
-                if question == nil, rest <= 0 { question = Question(makeAPI(address, nil)) }
+                // While iOS says no, one at a time will do.
+                if rest <= 0, !isRefused || questions.isEmpty {
+                    questions.append(Question(makeAPI(address, nil)))
+                    rest = Seconds.again
+                }
                 if !isRefused {
                     if past >= Seconds.limit {
                         flow.failed(last)
@@ -117,7 +125,7 @@ final class FindWork {
                 }
                 past += Seconds.step
                 since += Seconds.step
-                if question == nil { rest -= Seconds.step }
+                if !isRefused || questions.isEmpty { rest -= Seconds.step }
             }
             do { try await pause(.seconds(Seconds.step)) } catch { return }
         }

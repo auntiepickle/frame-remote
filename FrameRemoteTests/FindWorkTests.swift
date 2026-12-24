@@ -143,6 +143,19 @@ final class FindWorkTests: XCTestCase {
         }
     }
 
+    /// On a weak link the first question may be lost.
+    func testASilentQuestionIsNotWaitedFor() async throws {
+        let work = makeWork(), answer = try state()
+        clock.onStep = { [other] step in
+            if step == 2 { other.mood = .answers(answer) }
+        }
+        work.flow.look()
+        await work.run()
+        XCTAssertTrue(isFound(work))
+        XCTAssertEqual(other.questions, 2, "The first one is still silent")
+        XCTAssertLessThan(clock.seconds, 3)
+    }
+
     func testAnotherThingAnswers() async {
         let work = makeWork()
         other.mood = .fails(.notAFrame)
