@@ -20,6 +20,20 @@ extension XCTestCase {
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
+        standsInTheWindow(app, name)
+    }
+
+    /// The row ends above the window's lower edge, and the round buttons of a page begin below the clock.
+    @MainActor
+    private func standsInTheWindow(_ app: XCUIApplication, _ name: String) {
+        let window = app.frame
+        for id in ["place.collection", "place.games", "place.frame", "action.previous", "action.next", "page.back", "page.done"] {
+            let button = app.buttons[id]
+            guard button.exists else { continue }
+            let place = button.frame
+            XCTAssertLessThanOrEqual(place.maxY, window.maxY - 12, "\(name): \(id) ends too low")
+            XCTAssertGreaterThanOrEqual(place.minY, window.minY + 16, "\(name): \(id) begins too high")
+        }
     }
 }
 

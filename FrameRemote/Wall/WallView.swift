@@ -69,16 +69,18 @@ struct WallSurface: View {
 
     private func whole(_ places: WallPlaces?) -> some View {
         let isAlone = places?.canRest == true && !isTouched && !isOpen
-        return ZStack {
-            // Behind everything, and nothing on the screen changes its size.
-            Color.clear.onGeometryChange(for: WallMeasure.self) { WallMeasure($0) } action: { measure = $0 }
-            ZStack(alignment: .topLeading) {
-                WallGround(light: screen.light, isOff: isOff, isLost: isLost)
-                if let places { parts(places) }
+        // What stands on the screen lies over it, not beside it in a stack: a part as high as the window would change the measure
+        // from which its own place comes, and the row would end below the edge.
+        return Color.clear
+            .onGeometryChange(for: WallMeasure.self) { WallMeasure($0) } action: { measure = $0 }
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    WallGround(light: screen.light, isOff: isOff, isLost: isLost)
+                    if let places { parts(places) }
+                }
+                .animation(Motion.place(isReduced), value: model.way)
+                .ignoresSafeArea()
             }
-            .animation(Motion.place(isReduced), value: model.way)
-            .ignoresSafeArea()
-        }
         .ignoresSafeArea(.keyboard)
         .statusBarHidden(isAlone && columnEdge == nil)
         .persistentSystemOverlays(isAlone ? .hidden : .automatic)

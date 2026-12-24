@@ -146,6 +146,13 @@ final class GamesStepTests: XCTestCase {
         XCTAssertEqual(GamesShelf.shelves([]), [])
     }
 
+    func testNoTwoLinesAreCalledTheSame() {
+        let shelves = GamesShelf.shelves([moss, moss, kite, Cartridge(title: "Loose")])
+        let lines = shelves.enumerated().flatMap { GamesLine.lines($0.element.cartridges, on: $0.offset) }
+        XCTAssertEqual(lines.map { $0.index }, [0, 1, 0, 0])
+        XCTAssertEqual(Set(lines.map { $0.id }).count, 4)
+    }
+
     func testTheColumns() {
         XCTAssertEqual(GamesGrid.columns(in: 393 - 40), 3)
         XCTAssertEqual(GamesGrid.columns(in: 320), 3)

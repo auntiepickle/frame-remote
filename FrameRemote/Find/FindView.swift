@@ -63,16 +63,18 @@ private struct FindSurface: View {
     }
 
     private var whole: some View {
-        ZStack {
-            // Behind everything, and nothing on the screen changes its size.
-            Color.clear.onGeometryChange(for: WallMeasure.self) { WallMeasure($0) } action: { measure = $0 }
-            ZStack(alignment: .topLeading) {
-                Colors.ground.onTapGesture { isTyping = false }.accessibilityHidden(true)
-                if let places { parts(places) }
+        // What stands on the screen lies over it, not beside it in a stack: a part as high as the window would change the measure
+        // from which its own place comes, and the row would end below the edge.
+        Color.clear
+            .onGeometryChange(for: WallMeasure.self) { WallMeasure($0) } action: { measure = $0 }
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Colors.ground.onTapGesture { isTyping = false }.accessibilityHidden(true)
+                    if let places { parts(places) }
+                }
+                .animation(Motion.place(isReduced), value: places)
+                .ignoresSafeArea()
             }
-            .animation(Motion.place(isReduced), value: places)
-            .ignoresSafeArea()
-        }
         .ignoresSafeArea(.keyboard)
         .background {
             Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom.rounded() } action: { lower = $0 }

@@ -79,7 +79,7 @@ struct GamesPage: View {
     @ViewBuilder private func cartridges(_ now: GamesNow, isAlone: Bool) -> some View {
         if let all = arcade.cartridges, !all.isEmpty || !isAlone {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(GamesShelf.shelves(all).enumerated()), id: \.offset) { _, shelf in
+                ForEach(Array(GamesShelf.shelves(all).enumerated()), id: \.offset) { number, shelf in
                     if !shelf.name.isEmpty {
                         Text(shelf.name)
                             .font(.title3.weight(.bold))
@@ -87,10 +87,9 @@ struct GamesPage: View {
                             .padding(.top, room.isWhole ? 26 : 20)
                             .padding(.bottom, 8)
                     }
-                    // Two may have the same name and neither an id.
-                    ForEach(Array(shelf.cartridges.enumerated()), id: \.offset) { index, cartridge in
-                        GamesRow(cartridge: cartridge, step: now.step(of: cartridge), words: now.words(for: cartridge), link: store.link,
-                                 isOff: now.isOff, isFirst: index == 0) { arcade.play(cartridge, store) }
+                    ForEach(GamesLine.lines(shelf.cartridges, on: number)) { line in
+                        GamesRow(cartridge: line.cartridge, step: now.step(of: line.cartridge), words: now.words(for: line.cartridge),
+                                 link: store.link, isOff: now.isOff, isFirst: line.index == 0) { arcade.play(line.cartridge, store) }
                     }
                 }
             }
@@ -99,6 +98,18 @@ struct GamesPage: View {
             GalleryNote(kind: .of(store.link, hasLists: arcade.cartridges != nil, hasFailed: arcade.hasFailed,
                                   empty: GamesPage.empty)) { arcade.readAgain() }
         }
+    }
+}
+
+/// Two cartridges may have the same name and neither an id, so a line goes by its place. The shelf belongs to it: where the first line
+/// of each shelf is called the same, a lazy stack leaves all but one of them empty.
+struct GamesLine: Identifiable {
+    let id: String
+    let index: Int
+    let cartridge: Cartridge
+
+    static func lines(_ cartridges: [Cartridge], on shelf: Int) -> [GamesLine] {
+        cartridges.enumerated().map { GamesLine(id: "\(shelf).\($0.offset)", index: $0.offset, cartridge: $0.element) }
     }
 }
 
