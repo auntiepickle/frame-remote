@@ -33,6 +33,7 @@ enum Words {
     /// A game.
     static let play = "Play on frame"
     static let next = "Next"
+    static let previous = "Previous"
 
     // A gallery
     static let hang = "Hang"

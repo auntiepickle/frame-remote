@@ -13,6 +13,7 @@ struct FrameState: Codable, Sendable {
     @Soft var progress: Waits? = nil
     @Soft var nowPlaying: NowPlaying? = nil
     @Soft var update: Update? = nil
+    @Soft var config: Config? = nil
 
     /// The piece that the screen shows by itself: nil while the screen is off, while a note, music or a notice is over the piece,
     /// and while a move runs. Only then is the picture of the wall a picture of that piece. Not to be asked of a kept state,
@@ -175,6 +176,13 @@ struct FrameState: Codable, Sendable {
     struct Update: Codable, Sendable {
         @Soft var available: Bool? = nil
         @Soft var version: String? = nil
+    }
+
+    struct Config: Codable, Sendable {
+        /// When the screen is off by itself, see `DarkHours`.
+        @SoftList var quietHours: [String]? = nil
+        /// The zone in which those hours count, as "Europe/Oslo". Empty: the frame has not been told.
+        @Soft var timezone: String? = nil
     }
 
     /// For the phone's memory: without what somebody listens to, and without the words of a note.

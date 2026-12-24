@@ -33,6 +33,8 @@ final class AppModel {
     private let book: FrameBook
     private let defaults: UserDefaults
     private let makeAPI: FrameStore.MakeAPI
+    /// The phone is in a mobile network, or somebody has asked iOS to use little data: nothing is asked for that is only nice to have.
+    private(set) var sparesData = false
     @ObservationIgnored private var isInFront = false
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var gateways: Set<NWEndpoint>?
@@ -88,7 +90,11 @@ final class AppModel {
         self.monitor = monitor
         monitor.pathUpdateHandler = { [weak self] path in
             let isThere = path.status == .satisfied, gateways = Set(path.gateways)
-            Task { @MainActor [weak self] in self?.networkIs(isThere, gateways) }
+            let isDear = path.isExpensive || path.isConstrained
+            Task { @MainActor [weak self] in
+                self?.networkIs(isThere, gateways)
+                if self?.sparesData != isDear { self?.sparesData = isDear }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "Network"))
     }
