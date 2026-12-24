@@ -35,6 +35,10 @@ extension XCTestCase {
                 XCTAssertGreaterThanOrEqual(place.minY, window.minY + 16, "\(name): \(id) begins too high")
             }
         }
+        // Once iOS took this one for as large as the window, and nothing below it could be pressed.
+        for button in app.buttons.matching(identifier: "wall.fill").allElementsBoundByIndex where button.exists {
+            XCTAssertLessThanOrEqual(button.frame.height, 60, "\(name): wall.fill is too large")
+        }
     }
 }
 

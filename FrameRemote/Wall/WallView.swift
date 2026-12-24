@@ -227,27 +227,24 @@ struct WallSurface: View {
         if let details = places.details, let piece, !isTaken(details, places) {
             WallDetails(store: store, piece: piece).at(details).transition(fading)
         }
-        GlassTogether(spacing: 4) {
-            ZStack(alignment: .topLeading) {
-                Color.clear.allowsHitTesting(false)
-                if let actions = places.actions, !isTaken(actions, places) {
-                    WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(fading)
-                }
-                if let list = places.list, !isTaken(list, places) {
-                    WallList(piece: piece, line: line, deeds: deeds(for: screen.piece), open: opening(piece)) { act($0) }
-                        .at(list)
-                        .transition(fading)
-                }
-                if let corner = places.fill {
-                    RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
-                        .accessibilityIdentifier("wall.fill")
-                        .at(corner)
-                        .transition(fading)
-                }
-                if let capsule = places.capsule, let line, let short = line.short {
-                    WallCapsule(line: line, text: short) { act($0) }.at(capsule).transition(fading)
-                }
-            }
+        // Each on its own glass and not in a container as large as the window: iOS then took the one button in it for as large as that, and
+        // nothing below could be pressed.
+        if let actions = places.actions, !isTaken(actions, places) {
+            WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(fading)
+        }
+        if let list = places.list, !isTaken(list, places) {
+            WallList(piece: piece, line: line, deeds: deeds(for: screen.piece), open: opening(piece)) { act($0) }
+                .at(list)
+                .transition(fading)
+        }
+        if let corner = places.fill {
+            RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
+                .accessibilityIdentifier("wall.fill")
+                .at(corner)
+                .transition(fading)
+        }
+        if let capsule = places.capsule, let line, let short = line.short {
+            WallCapsule(line: line, text: short) { act($0) }.at(capsule).transition(fading)
         }
     }
 

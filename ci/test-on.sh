@@ -75,9 +75,11 @@ walk() {
     -resultBundlePath "$result" 2>&1 | tee "build/$slug.log" | xcbeautify --renderer github-actions || passed=$?
 }
 walk
-# A slow machine sometimes ends the tests' own program before the first test. That says nothing about the app: once more, from a fresh start.
-if [[ "$passed" != 0 ]] && grep -q 'never finished bootstrapping' "build/$slug.log"; then
-  echo "::warning::The tests did not start. Once more."
+# A slow machine sometimes ends the tests' own program, or loses the simulator, before the first test. That says nothing about the app:
+# once more, from a fresh start.
+if [[ "$passed" != 0 ]] && ! grep -q "Test Case .* started" "build/$slug.log"; then
+  echo "::warning::No test has started. Once more."
+  grep -E 'encountered an error|Unable to|error:' "build/$slug.log" | head -5 || true
   mv "$result" "$result.first" || true
   xcrun simctl shutdown "$udid" || true
   xcrun simctl bootstatus "$udid" -b > /dev/null

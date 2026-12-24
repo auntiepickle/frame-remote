@@ -64,12 +64,11 @@ struct PlacePage: View {
     }
 
     private var buttons: some View {
-        GlassTogether {
-            HStack(spacing: 8) {
-                if !isFirst { RoundButton(Words.back, Symbols.previous, size: 44, act: back).accessibilityIdentifier("page.back") }
-                Spacer(minLength: 0)
-                if hasDone { RoundButton(Words.done, Symbols.done, size: 44, act: done).accessibilityIdentifier("page.done") }
-            }
+        // Without a container: they never touch, and it would be as wide as the page.
+        HStack(spacing: 8) {
+            if !isFirst { RoundButton(Words.back, Symbols.previous, size: 44, act: back).accessibilityIdentifier("page.back") }
+            Spacer(minLength: 0)
+            if hasDone { RoundButton(Words.done, Symbols.done, size: 44, act: done).accessibilityIdentifier("page.done") }
         }
         .padding(.top, top + 4)
         .padding(.horizontal, isWhole ? 12 : 0)
