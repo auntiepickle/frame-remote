@@ -44,9 +44,12 @@ jobs:
       - name: Make the Xcode project
         run: |
           xcodebuild -version
-          # It fetches from many places; one that does not answer at once is asked again.
-          for try in 1 2 3; do brew install xcodegen && break; sleep $((try * 20)); done
-          xcodegen generate
+          # Homebrew has none ready for an Intel Mac and builds it for up to half an hour: here its makers' own, and only this one.
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
 
       - name: Compile
         id: compile

@@ -29,7 +29,9 @@ if [[ -z "$udid" ]]; then
   exit 1
 fi
 xcrun simctl bootstatus "$udid" -b
-trap 'xcrun simctl shutdown "$udid" || true' EXIT
+ci/stuck.sh "$pictures" &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null || true; xcrun simctl shutdown "$udid" || true' EXIT
 
 # simctl cannot fold the iPhone Duo, but it takes a picture of each of its screens (1 = outside, 3 = inside).
 screens=("")
@@ -71,9 +73,6 @@ elif [[ "$what" == starts ]]; then
   only=(-only-testing:FrameRemoteUITests/FrameTests/testBrightness -only-testing:FrameRemoteUITests/CollectionTests/testLostLink
         -test-iterations 8)
 fi
-ci/stuck.sh "$pictures" &
-watcher=$!
-trap 'kill "$watcher" 2> /dev/null || true; xcrun simctl shutdown "$udid" || true' EXIT
 walk() {
   passed=0
   xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
