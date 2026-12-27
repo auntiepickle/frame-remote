@@ -83,7 +83,8 @@ jobs:
 
       - name: Make the Xcode project
         run: |
-          brew install xcodegen
+          # It fetches from many places; one that does not answer at once is asked again.
+          for try in 1 2 3; do brew install xcodegen && break; sleep $((try * 20)); done
           xcodegen generate
 
       - name: Build without a signature

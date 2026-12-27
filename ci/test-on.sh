@@ -4,6 +4,7 @@
 #   test-on.sh "iPhone Duo" iphone-duo tests        runs all tests, and keeps the pictures that they took
 #   test-on.sh "iPhone 16" iphone-16 look           only the tests that go through the screens and take a picture of each state
 #   test-on.sh "iPhone 16" iphone-16 look WallTests StartTests     of these only the classes named
+#   test-on.sh "iPhone 16" iphone-16 starts         opens the app again and again: once it stood still right after that (ci/stuck.sh)
 # An iPad's name may be given without its chip: "iPad mini".
 # They go into pictures/<slug>-<the third word>. For .github/workflows. Port 8080 is the pretend frame with its drawn pieces, 8081 the
 # one with paintings (--paintings).
@@ -66,7 +67,13 @@ only=()
 if [[ "$what" == look ]]; then
   for class in "${@:4}"; do only+=("-only-testing:FrameRemoteUITests/$class"); done
   [[ $# -gt 3 ]] || only=(-only-testing:FrameRemoteUITests)
+elif [[ "$what" == starts ]]; then
+  only=(-only-testing:FrameRemoteUITests/FrameTests/testBrightness -only-testing:FrameRemoteUITests/CollectionTests/testLostLink
+        -test-iterations 8)
 fi
+ci/stuck.sh "$pictures" &
+watcher=$!
+trap 'kill "$watcher" 2> /dev/null || true; xcrun simctl shutdown "$udid" || true' EXIT
 walk() {
   passed=0
   xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \

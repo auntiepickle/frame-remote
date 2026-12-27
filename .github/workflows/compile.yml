@@ -19,7 +19,7 @@ defaults:
     shell: bash     # with -e and pipefail
 
 jobs:
-  # Four machines side by side: one after the other the screens alone take longer than an hour.
+  # Five machines side by side: one after the other the screens alone take longer than an hour.
   compile:
     name: ${{ matrix.part }}
     runs-on: macos-26-intel
@@ -35,6 +35,7 @@ jobs:
             classes: CollectionTests FindTests
           - part: frame
             classes: FrameTests GamesTests
+          - part: starts
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,7 +44,8 @@ jobs:
       - name: Make the Xcode project
         run: |
           xcodebuild -version
-          brew install xcodegen
+          # It fetches from many places; one that does not answer at once is asked again.
+          for try in 1 2 3; do brew install xcodegen && break; sleep $((try * 20)); done
           xcodegen generate
 
       - name: Compile
@@ -80,7 +82,7 @@ jobs:
 
       - name: Go through the screens
         if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part != 'unit' }}
-        run: ci/test-on.sh "iPhone 16" iphone-16 look ${{ matrix.classes }}
+        run: ci/test-on.sh "iPhone 16" iphone-16 ${{ matrix.part == 'starts' && 'starts' || 'look' }} ${{ matrix.classes }}
 
       - name: Upload the pictures
         if: ${{ !cancelled() }}
