@@ -37,8 +37,8 @@ final class FrameTests: XCTestCase {
         let track = app.descendants(matching: .any)["frame.brightness"].firstMatch, screen = app.switches["frame.screen"].firstMatch
         XCTAssertTrue(said(track).hasPrefix("Automatic"))
         let place = screen.frame
-        // The lower part of it, between the two keys.
-        let from = track.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.68))
+        // Between the two keys.
+        let from = track.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: track.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.2)))
         waitUntil("the frame has a value of its own", 15) { !self.said(track).hasPrefix("Automatic") && self.brightness < 60 }
         XCTAssertEqual(screen.frame, place)
@@ -47,8 +47,15 @@ final class FrameTests: XCTestCase {
 
         // The key at the right end leads to the next full ten.
         let before = brightness
-        track.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.68)).tap()
+        track.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
         waitUntil("it is brighter", 15) { self.brightness == (before / 10 + 1) * 10 }
+
+        // The way back stands where the automatic was lost, and the track does not move for it.
+        let stands = track.frame
+        app.buttons["frame.automatic"].tap()
+        waitUntil("the frame goes by the light again", 15) { self.said(track).hasPrefix("Automatic") && self.isAutomatic }
+        XCTAssertFalse(app.buttons["frame.automatic"].exists)
+        XCTAssertEqual(track.frame, stands)
     }
 
     @MainActor
@@ -70,9 +77,11 @@ final class FrameTests: XCTestCase {
         take("frame-time", app)
         hour.adjust(toPickerWheelValue: "10")
         XCTAssertEqual(rules, ["* 23 * * *", "* 0-6 * * *"], "Nothing is sent while the wheels turn")
-        // Beside the wheels: iOS closes them.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        // The same time again closes them.
+        from.tap()
         waitUntil("an hour earlier", 15) { self.rules == ["* 22-23 * * *", "* 0-6 * * *"] }
+        XCTAssertFalse(hour.exists)
+        pause(1)
 
         app.buttons["frame.more"].tap()
         let nights = app.buttons["night.Sunday to Thursday"]
@@ -110,12 +119,12 @@ final class FrameTests: XCTestCase {
         try frame.set(#"{"gone": 90}"#)
         let line = app.staticTexts["wall.line"].firstMatch
         let screen = app.switches["frame.screen"].firstMatch, night = app.switches["night.switch"].firstMatch
-        waitUntil("the link is lost", 60) { line.exists && line.label.contains("Can't reach") }
+        waitUntil("the link is lost", 60) { line.exists && line.label.contains("Can’t reach") }
         screen.tap()
-        waitUntil("it says what was not sent", 10) { line.label.contains("“Screen” wasn't sent") }
+        waitUntil("it says what was not sent", 10) { line.label.contains("“Screen” wasn’t sent") }
         waitUntil("the switch has gone back", 5) { self.isOn(screen) }
         night.tap()
-        waitUntil("that, too", 10) { line.label.contains("“Off at night” wasn't sent") }
+        waitUntil("that, too", 10) { line.label.contains("“Off at night” wasn’t sent") }
         waitUntil("this one has gone back as well", 5) { !self.isOn(night) }
         take("frame-lost", app)
     }
@@ -123,20 +132,18 @@ final class FrameTests: XCTestCase {
     // MARK: More settings, and Connection
 
     @MainActor
-    func testAutomaticAndConnection() {
+    func testConnection() {
         let app = start()
         app.buttons["frame.more"].tap()
-        let automatic = app.switches["frame.automatic"].firstMatch
-        XCTAssertTrue(automatic.waitForExistence(timeout: 10))
+        let connection = app.buttons["frame.connection"]
+        XCTAssertTrue(connection.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["frame.website"].exists)
+        // What has just opened is deaf for a moment.
         pause(1)
-        XCTAssertTrue(isOn(automatic))
-        automatic.tap()
-        waitUntil("the frame leaves its brightness alone", 15) { !self.isOn(automatic) && !self.isAutomatic }
-
-        app.buttons["frame.connection"].tap()
+        connection.tap()
         let home = app.descendants(matching: .any)["connection.At home"].firstMatch
         XCTAssertTrue(home.waitForExistence(timeout: 10))
-        XCTAssertTrue(home.label.contains("localhost:8081") && home.label.contains("Answers in"), home.label)
+        XCTAssertTrue(home.label.contains("localhost:8081") && home.label.contains("Answers"), home.label)
         pause(1)
         take("connection", app)
 

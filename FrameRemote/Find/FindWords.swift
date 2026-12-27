@@ -73,13 +73,13 @@ enum FindWords {
             return FindPage(title: "Your frame is starting", points: ["Wait until a picture hangs.", "Then tap \(Words.tryAgain)."],
                             main: again, second: type)
         case .noAnswer, .networkRefused:
-            return FindPage(title: "Can't find your frame",
+            return FindPage(title: "Can’t find your frame",
                             points: ["Check that the frame is plugged in.", "Check that this \(device) is on your home Wi-Fi.",
                                      "Just plugged in? Give it two minutes."],
                             main: again, second: type)
         case .pinNeeded, .unknownName, .notAFrame, .refused, .unreadable:
             // Something has the frame's usual name and is none.
-            return FindPage(title: "Can't find your frame",
+            return FindPage(title: "Can’t find your frame",
                             points: ["Something else on your Wi-Fi answers in its place.", twice, "Then type the address that it shows."],
                             main: type, second: again)
         }
@@ -103,7 +103,7 @@ enum FindWords {
         if flow.isAsking { return flow.isSlow ? "Still asking…" : "Asking the frame…" }
         switch flow.trouble {
         case nil: return nil
-        case .noAddress?: return "That can't be it. Type it just as the frame shows it."
+        case .noAddress?: return "That can’t be it. Type it just as the frame shows it."
         case .failed(let error)?: return failed(error)
         }
     }
@@ -112,14 +112,14 @@ enum FindWords {
         switch error {
         case .noAnswer, .networkRefused: return "Nothing answers there. Check the address and your Wi-Fi."
         case .starting, .busy: return "The frame is starting. Try again in a minute."
-        case .unknownName: return "The frame doesn't accept this address. Type the one that it shows."
+        case .unknownName: return "The frame does not accept this address. Type the one that it shows."
         case .pinNeeded, .notAFrame, .refused, .unreadable: return "Something answers there, but it is not a frame."
         }
     }
 
     // MARK: The PIN
 
-    static let pin = "Enter the frame's PIN"
+    static let pin = "Enter the frame’s PIN"
     static let noOne = "No one knows the PIN"
     /// Whoever lets go after 5 to 10 seconds starts the frame again, and the PIN stays: so it says when.
     static let remove = "Hold the button on top of the frame for 10 seconds, until it says “PIN removed”. That removes it for everyone."
@@ -130,7 +130,7 @@ enum FindWords {
         if entry.isOdd { return "That is no PIN. It has 4 to 12 digits." }
         guard let error = entry.trouble else { return nil }
         switch error {
-        case .pinNeeded: return "That PIN isn't right. Try again."
+        case .pinNeeded: return "That PIN isn’t right. Try again."
         case .starting: return "The frame is starting. Try again in a minute."
         case .busy: return "The frame is busy. Try again."
         case .networkRefused: return "Allow Local Network in Settings, so \(Words.app) can reach your frame."

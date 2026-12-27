@@ -154,7 +154,7 @@ final class FindFlowTests: XCTestCase {
         flow.type()
         XCTAssertNil(FindWords.line(flow))
         flow.connect()
-        XCTAssertEqual(FindWords.line(flow), "That can't be it. Type it just as the frame shows it.")
+        XCTAssertEqual(FindWords.line(flow), "That can’t be it. Type it just as the frame shows it.")
         flow.typed = "10.0.0.20"
         flow.connect()
         XCTAssertEqual(FindWords.line(flow), "Asking the frame…")

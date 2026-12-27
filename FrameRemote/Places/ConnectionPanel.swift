@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Which frame this is, and how the phone reaches it.
 struct ConnectionPanel: View {
@@ -29,7 +30,7 @@ struct ConnectionPanel: View {
             .confirmationDialog("Forget “\(store.record.name)”?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button(ConnectionPanel.forgetTitle, role: .destructive) { forget() }
             } message: {
-                Text("This device forgets how to reach it, and its PIN. The frame itself stays as it is.")
+                Text("This \(ConnectionPanel.device) forgets how to reach it, and its PIN. The frame itself stays as it is.")
             }
             about
         }
@@ -39,12 +40,14 @@ struct ConnectionPanel: View {
     }
 
     private static let forgetTitle = "Forget this frame"
+    private static var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
 
     @ViewBuilder private var pin: some View {
         if store.link == .pinNeeded {
             FrameLink(title: "PIN", value: "Needed") { model.sheet = .pin }.accessibilityIdentifier("connection.pin")
         } else if let isSet = store.state?.app?.pinSet {
-            FrameFact(title: "PIN", value: isSet ? "Set" : "None", second: isSet ? nil : "You can set one on the frame's website.")
+            FrameFact(title: "PIN", value: isSet ? "Set" : "None", second: isSet ? nil : "You can set one on the frame’s website.",
+                      website: isSet ? nil : ConnectionWords.website(store.record, store.address))
                 .accessibilityIdentifier("connection.pin")
         }
     }

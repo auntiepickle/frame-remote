@@ -10,6 +10,8 @@ final class NightWork {
 
     /// Rules that would turn the frame's screen on: somebody has to say yes first.
     var question: [String]?
+    /// The time whose wheel is open. It is kept here and not in the row, so that whoever gives the panel its place can see it, too.
+    var choice: NightChoice?
     /// Newer than the state, or still on their way.
     private var mine: [String]?
     /// When the frame had taken them on.
@@ -62,7 +64,12 @@ final class NightWork {
 
     /// False: nothing was sent, or not yet.
     func turn(_ isOn: Bool, _ store: FrameStore) -> Bool {
-        let hours = self.hours(store)
+        var hours = self.hours(store)
+        if let choice {
+            self.choice = nil
+            let chosen = choice.put(into: hours)
+            if chosen.from != chosen.to { hours = chosen }
+        }
         if !isOn { defaults.set(hours.rules, forKey: key(store.record.id)) }
         return change(to: isOn ? hours.rules : [], store)
     }
@@ -74,6 +81,30 @@ final class NightWork {
         } else {
             _ = change(to: hours.rules, store)
         }
+    }
+
+    /// Opens the wheel of one of the two times. Where it is open already, the same tap closes it.
+    func choose(_ end: NightChoice.End, _ store: FrameStore) {
+        let isOpen = choice?.end == end
+        endChoice(store)
+        if isOpen { return }
+        let hours = self.hours(store)
+        choice = NightChoice(end: end, minute: end == .from ? hours.from : hours.to)
+    }
+
+    /// What the wheel of this time says. nil: it is not open.
+    func minute(of end: NightChoice.End) -> Int? { choice.flatMap { $0.end == end ? $0.minute : nil } }
+
+    /// The wheel of the other time may still turn while it fades away, and says nothing any more.
+    func turnWheel(_ end: NightChoice.End, to minute: Int) {
+        if choice?.end == end { choice?.minute = minute }
+    }
+
+    /// Only now it is sent: while a wheel turned, the frame would go dark at every hour that passes by.
+    func endChoice(_ store: FrameStore) {
+        guard let choice else { return }
+        self.choice = nil
+        set(choice.put(into: hours(store)), store)
     }
 
     /// Yes to the question.

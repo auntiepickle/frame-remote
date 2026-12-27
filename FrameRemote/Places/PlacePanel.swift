@@ -14,6 +14,7 @@ struct PlacePanel: View {
     let back: () -> Void
     let done: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var letters
     private static let form = RoundedRectangle(cornerRadius: 34, style: .continuous)
 
     var body: some View {
@@ -23,7 +24,9 @@ struct PlacePanel: View {
                 head
                 // What has to be said, and else stands on the capsule or under the title. It does not scroll: a tap further down has to be
                 // answered in sight.
-                if let line, line.short != nil { TimeLine(line: line, isTight: false, act: act).padding(.horizontal, 18) }
+                if let line, line.short != nil {
+                    TimeLine(line: line, isTight: false, act: act).frame(minHeight: Panel.line, alignment: .top).padding(.horizontal, 18)
+                }
                 list
             }
             .id(place)
@@ -41,26 +44,36 @@ struct PlacePanel: View {
             if place.isDeeper { FlatButton(Words.back, Symbols.previous, act: back).accessibilityIdentifier("page.back") }
             VStack(alignment: .leading, spacing: 0) {
                 if let piece {
-                    Text(piece.title).font(Styles.title).lineLimit(2).minimumScaleFactor(0.7)
+                    Text(piece.title.unbroken).font(Styles.title).lineLimit(letters.isAccessibilitySize ? 3 : 2).minimumScaleFactor(0.7)
+                        .accessibilityLabel(piece.title)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("page.title")
+                        .readFirst()
                     if !piece.second.isEmpty {
-                        Text(piece.second).font(Styles.second).foregroundStyle(Colors.faint).lineLimit(1)
+                        Text(piece.second).font(Styles.second).foregroundStyle(Colors.faint)
+                            .lineLimit(letters.isAccessibilitySize ? 2 : 1)
                     }
                 } else {
                     Text(place.title).font(Styles.page).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("page.title")
+                        .readFirst()
                 }
             }
             .frame(minHeight: 44)
             Spacer(minLength: 0)
-            FlatButton(Words.done, Symbols.done, act: place.isDeeper ? done : back).accessibilityIdentifier("page.done")
+            FlatButton(Words.done, Symbols.done, act: close).accessibilityIdentifier("page.done")
         }
         .padding(.top, 14)
         .padding(.leading, place.isDeeper ? 10 : 18)
         .padding(.trailing, 10)
+        .contentShape(.rect)
+        // The list below scrolls, so only the head can be pulled.
+        .gesture(DragGesture(minimumDistance: 16).onEnded { if $0.translation.height > 60 { close() } })
     }
+
+    /// The X, and a pull at the head.
+    private func close() { if place.isDeeper { done() } else { back() } }
 
     private var list: some View {
         ScrollView {
@@ -73,6 +86,7 @@ struct PlacePanel: View {
             .padding(.bottom, 18)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .fadesBelow()
     }
 
     @ViewBuilder private var content: some View {

@@ -44,7 +44,7 @@ enum FrameLevel {
 /// Why something was not sent, in the words in which the store says it of everything that it sends itself.
 enum FrameTrouble {
     static func text(_ name: String, _ error: FrameError) -> String {
-        let lost = "“\(name)” wasn't sent. "
+        let lost = "“\(name)” wasn’t sent. "
         switch error {
         case .refused(_, let message): return message.isEmpty ? "The frame did not do it." : message
         case .busy: return lost + "The frame is busy."
@@ -52,7 +52,7 @@ enum FrameTrouble {
         case .pinNeeded: return lost + "This frame has a PIN."
         case .networkRefused: return lost + "Allow Local Network in Settings, so the app can find your frame."
         case .unknownName: return lost + "Your frame does not accept this address yet. Open the app once at home, then it works."
-        case .noAnswer, .notAFrame, .unreadable: return lost + "Can't reach the frame."
+        case .noAnswer, .notAFrame, .unreadable: return lost + "Can’t reach the frame."
         }
     }
 

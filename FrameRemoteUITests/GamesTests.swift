@@ -100,9 +100,9 @@ final class GamesTests: XCTestCase {
         scroll(to: play(runner, app), app)
         try frame.set(#"{"gone": 90}"#)
         let line = app.staticTexts["wall.line"].firstMatch
-        waitUntil("the link is lost", 60) { line.exists && line.label.hasPrefix("Can't reach") }
+        waitUntil("the link is lost", 60) { line.exists && line.label.hasPrefix("Can’t reach") }
         play(runner, app).tap()
-        waitUntil("it says what was not sent", 10) { line.label.contains("wasn't sent") }
+        waitUntil("it says what was not sent", 10) { line.label.contains("wasn’t sent") }
         take("games-lost", app)
         XCTAssertFalse(sign(runner, "asking", app).exists)
     }

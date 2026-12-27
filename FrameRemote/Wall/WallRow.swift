@@ -6,24 +6,34 @@ struct WallRow: View {
     /// The one that is open, or in which somebody has gone further.
     let open: Place?
     let deeds: WallDeeds
+    /// False on the Duo.
+    let hasRoomForArrows: Bool
+    /// Nothing covers the wall.
     let hasArrows: Bool
     let go: (Place) -> Void
 
     var body: some View {
         HStack(spacing: 7) {
-            if hasArrows {
-                RoundButton(Words.previous, Symbols.previous, isDim: deeds.arrows < 1) { deeds.previous() }
-                    .disabled(deeds.hasNothingBefore)
-                    .accessibilityIdentifier("action.previous")
-                    .transition(.opacity)
+            if hasRoomForArrows {
+                arrow {
+                    RoundButton(Words.previous, Symbols.previous, isDim: deeds.arrows < 1) { deeds.previous() }
+                        .disabled(deeds.hasNothingBefore)
+                        .accessibilityIdentifier("action.previous")
+                }
             }
             bar
-            if hasArrows {
-                RoundButton(Words.next, Symbols.next, isDim: deeds.arrows < 1) { deeds.next() }
-                    .accessibilityIdentifier("action.next")
-                    .transition(.opacity)
+            if hasRoomForArrows {
+                arrow {
+                    RoundButton(Words.next, Symbols.next, isDim: deeds.arrows < 1) { deeds.next() }
+                        .accessibilityIdentifier("action.next")
+                }
             }
         }
+    }
+
+    /// Its room stays when it goes, or the places between the two would move under the finger that opens one of them.
+    private func arrow<Arrow: View>(@ViewBuilder _ button: () -> Arrow) -> some View {
+        ZStack { if hasArrows { button().transition(.opacity) } }.frame(width: 50, height: 50)
     }
 
     private var bar: some View {

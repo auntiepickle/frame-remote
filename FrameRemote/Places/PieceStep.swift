@@ -5,7 +5,7 @@ enum PieceStep: Equatable {
     /// It is on its way, or the frame is silent about what hangs: the panel says that by itself.
     case nothing
     case hangs(until: String)
-    /// It lies in Storage, and there is nothing else to be done with it.
+    /// It lies in Storage, and first goes back to its galleries.
     case putBack
     case hang(String)
 

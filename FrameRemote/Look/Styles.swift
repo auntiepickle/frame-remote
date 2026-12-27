@@ -24,4 +24,28 @@ extension View {
     func at(_ place: CGRect, _ alignment: Alignment = .center) -> some View {
         frame(width: place.width, height: place.height, alignment: alignment).offset(x: place.minX, y: place.minY)
     }
+
+    /// A list that goes on below is seen to do so.
+    func fadesBelow() -> some View {
+        mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
+            }
+        }
+    }
+}
+
+extension String {
+    /// For names in the serif letters, which may take more than one line: they break between words, and not at a hyphen inside one. Only
+    /// to be drawn, VoiceOver gets the name as it is.
+    var unbroken: String {
+        let all = Array(self)
+        var result = ""
+        for (at, one) in all.enumerated() {
+            result.append(one)
+            if one == "-", at > 0, at + 1 < all.count, all[at - 1].isLetter, all[at + 1].isLetter { result.append("\u{2060}") }
+        }
+        return result
+    }
 }

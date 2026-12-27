@@ -20,12 +20,13 @@ struct GalleryTile: View {
                 .contentShape(form)
         }
         .buttonStyle(Pressed())
-        .contentShape(.contextMenuPreview, form)
+        // Lifted from the list it is a card, and has a card's corners.
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: deeds.isWhole ? 20 : 8, style: .continuous))
         .contextMenu { menu }
         .confirmationDialog("Delete “\(deeds.name.title)” from the frame?", isPresented: $isAsking, titleVisibility: .visible) {
             Button(Words.delete, role: .destructive) { deeds.delete() }
         } message: {
-            Text("It can't be brought back.")
+            Text("It can’t be brought back.")
         }
         .accessibilityLabel(spoken)
         .accessibilityIdentifier("piece.\(piece.key)")

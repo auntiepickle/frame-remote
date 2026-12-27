@@ -50,6 +50,7 @@ struct FrameSwitch: View {
 struct FrameLink: View {
     let title: String
     var value: String? = nil
+    var symbol = Symbols.next
     let act: () -> Void
 
     var body: some View {
@@ -58,7 +59,7 @@ struct FrameLink: View {
                 Text(title).font(Styles.button).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if let value { Text(value).font(Styles.second).foregroundStyle(Colors.faint) }
-                Image(systemName: Symbols.next).font(Styles.small).accessibilityHidden(true)
+                Image(systemName: symbol).font(Styles.small).accessibilityHidden(true)
             }
             .foregroundStyle(Colors.ink)
             .frame(maxWidth: .infinity, minHeight: 48)
@@ -68,20 +69,43 @@ struct FrameLink: View {
     }
 }
 
-/// A name and what is known about it. Nothing here can be pressed.
+extension Symbols {
+    /// A tap leaves the app here.
+    static let website = "arrow.up.right"
+}
+
+/// A name and what is known about it. It can be pressed only where it can be changed on the frame's website, and then leads there.
 struct FrameFact: View {
     let title: String
     let value: String
     var second: String? = nil
+    var website: URL? = nil
     @Environment(\.dynamicTypeSize) private var letters
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
+        if let website {
+            Button { openURL(website) } label: {
+                HStack(spacing: 12) {
+                    words
+                    Image(systemName: Symbols.website).font(Styles.small).foregroundStyle(Colors.ink).accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(Pressed())
+            .accessibilityHint("Opens the frame’s website")
+        } else {
+            words.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var words: some View {
         let isLarge = letters.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        return layout {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(Styles.button).foregroundStyle(Colors.ink)
-                if let second { Text(second).font(Styles.second).foregroundStyle(Colors.faint) }
+                if let second { Text(second).font(Styles.second).foregroundStyle(Colors.faint).multilineTextAlignment(.leading) }
             }
             Text(value)
                 .font(Styles.running)
@@ -89,8 +113,9 @@ struct FrameFact: View {
                 .multilineTextAlignment(isLarge ? .leading : .trailing)
                 .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .trailing)
         }
+        // Two lines fill the row, and would touch those of the next one.
+        .padding(.vertical, second == nil ? 0 : 8)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 

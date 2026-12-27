@@ -56,7 +56,7 @@ final class Outbox {
     }
 
     private enum Words {
-        static let noAnswer = "Can't reach the frame."
+        static let noAnswer = "Can’t reach the frame."
         static let pin = "The frame asks for its PIN."
         static let unknownName = "The frame does not accept this address yet. Open the app once at home."
         static let forgotten = "This frame is no longer in the app."

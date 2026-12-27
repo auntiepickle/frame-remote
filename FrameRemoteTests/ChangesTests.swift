@@ -137,6 +137,21 @@ final class ChangesTests: XCTestCase {
         XCTAssertEqual(isOnTile(seen()), false)
     }
 
+    /// Automatic, and a moment later the finger on the track: the state then never says "automatic" any more.
+    func testABrightnessEndsTheAutomatic() {
+        func set(_ mark: Mark, _ isAutomatic: Bool) -> UUID {
+            changes.add(mark, in: mark.documents, isIn: { $0.state?.ambient?.settings?.autoBrightness == isAutomatic },
+                        apply: { $0.state?.ambient?.settings?.autoBrightness = isAutomatic })
+        }
+        var said = Changes.Seen(state: FrameState())
+        said.state?.ambient = FrameState.Ambient(settings: FrameState.Ambient.Settings(autoBrightness: false))
+        confirm(set(.automatic, true))
+        XCTAssertEqual(changes.over(said).state?.ambient?.settings?.autoBrightness, true)
+        confirm(set(.brightness, false))
+        changes.settle(.state, askedAt: start + 1, seen: said)
+        XCTAssertEqual(changes.over(said).state?.ambient?.settings?.autoBrightness, false)
+    }
+
     func testEachChangeKnowsItsDocuments() {
         XCTAssertEqual(Mark.heart("a").documents, [.state, .library])
         XCTAssertEqual(Mark.filter(.piece("a")).documents, [.state, .library])

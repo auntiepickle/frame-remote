@@ -14,7 +14,9 @@ enum Place: Hashable, Sendable {
         switch self {
         case .collection, .games, .gallery, .storage, .hanging: return nil
         case .piece: return Panel(height: 520, share: 0.55, hidesName: true)
-        case .frame, .more, .connection: return Panel(height: 338, share: 0.6, isShort: true)
+        case .frame: return Panel(height: 362, share: 0.6, isShort: true)
+        case .more: return Panel(height: 338, share: 0.6, isShort: true)
+        case .connection: return Panel(height: 390, share: 0.6, isShort: true)
         }
     }
 
@@ -25,11 +27,12 @@ enum Place: Hashable, Sendable {
         switch self {
         case .collection: return Words.collection
         case .games: return Words.games
-        case .frame, .more: return Words.frame
+        case .frame: return Words.frame
         case .gallery(let name): return name
         case .storage: return Words.storage
         case .hanging: return Words.hanging
         case .piece: return ""
+        case .more: return "More settings"
         case .connection: return "Connection"
         }
     }
@@ -54,6 +57,11 @@ struct Panel: Equatable {
     var isShort = false
     /// It has a title of its own, so the name of what hangs need not be seen beside it.
     var hidesName = false
+
+    /// For a piece that lies in Storage: there is little to be done with it, and the picture gets the room.
+    static let stored = Panel(height: 260, share: 0.6, isShort: true, hidesName: true)
+    /// How much higher a panel is while a line stands above its list.
+    static let line: CGFloat = 52
 }
 
 /// What a page or a panel may use of its place.

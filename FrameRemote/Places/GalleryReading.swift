@@ -7,22 +7,33 @@ struct GalleryReading: Equatable {
 }
 
 extension View {
-    /// Asks for the lists when the page opens and when the frame answers again. They stay as they are if they are younger than a minute.
-    func readsLists(_ store: FrameStore, _ reading: Binding<GalleryReading>) -> some View {
-        modifier(ReadsLists(store: store, reading: reading))
+    /// Asks for the lists when the page opens and when the frame answers again. They stay as they are if they are younger than a minute;
+    /// the page's list can be pulled down to ask in any case. `isPulled`: false where it cannot, or where the page does that by itself.
+    func readsLists(_ store: FrameStore, _ reading: Binding<GalleryReading>, isPulled: Bool = true) -> some View {
+        modifier(ReadsLists(store: store, reading: reading, isPulled: isPulled))
     }
 }
 
 private struct ReadsLists: ViewModifier {
     let store: FrameStore
     @Binding var reading: GalleryReading
+    let isPulled: Bool
 
     private struct Wish: Equatable {
         var isFresh: Bool
         var tries: Int
     }
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if isPulled {
+            // What fails is said by the store.
+            reads(content).refreshable { [store] in await store.refreshLists(now: true) }
+        } else {
+            reads(content)
+        }
+    }
+
+    private func reads(_ content: Content) -> some View {
         content.task(id: Wish(isFresh: store.link == .fresh, tries: reading.tries)) {
             reading.hasFailed = false
             guard store.link == .fresh else { return }

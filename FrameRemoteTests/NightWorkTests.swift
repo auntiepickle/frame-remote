@@ -121,6 +121,37 @@ final class NightWorkTests: XCTestCase {
         XCTAssertLessThanOrEqual(frame.saved.count, 2)
     }
 
+    /// Nothing is sent while a wheel is open, and a tap on the other time or on the same one closes it.
+    func testAWheelIsSentWhenItIsClosed() async throws {
+        let store = try await makeStore()
+        XCTAssertTrue(night.turn(true, store))
+        try await until("saved") { frame.saved == [usual] }
+        night.choose(.from, store)
+        XCTAssertEqual(night.choice, NightChoice(end: .from, minute: 23 * 60))
+        night.turnWheel(.from, to: 60)
+        XCTAssertEqual(night.hours(store), .usual)
+        night.choose(.to, store)
+        // The first wheel still turns while it goes.
+        night.turnWheel(.from, to: 120)
+        XCTAssertEqual(night.choice, NightChoice(end: .to, minute: 7 * 60))
+        XCTAssertEqual(night.hours(store).from, 60)
+        night.choose(.to, store)
+        XCTAssertNil(night.choice)
+        try await until("the new hours") { frame.saved.last == late }
+    }
+
+    func testOffWhileAWheelIsOpenKeepsWhatItSays() async throws {
+        let store = try await makeStore()
+        XCTAssertTrue(night.turn(true, store))
+        try await until("saved") { frame.saved == [usual] }
+        night.choose(.from, store)
+        night.turnWheel(.from, to: 60)
+        XCTAssertTrue(night.turn(false, store))
+        XCTAssertNil(night.choice)
+        XCTAssertEqual(night.hours(store), NightHours(from: 60, to: 420))
+        try await until("off") { frame.saved.last == [] }
+    }
+
     func testAnotherPhonesHoursComeThrough() async throws {
         let store = try await makeStore()
         XCTAssertTrue(night.turn(true, store))
@@ -144,7 +175,7 @@ final class NightWorkTests: XCTestCase {
         XCTAssertTrue(night.turn(true, store))
         try await until("said") { store.notice != nil }
         XCTAssertEqual(night.reading(store), .off)
-        XCTAssertEqual(store.notice?.text, "“Off at night” wasn't sent. The frame is busy.")
+        XCTAssertEqual(store.notice?.text, "“Off at night” wasn’t sent. The frame is busy.")
         XCTAssertEqual(store.notice?.button, "Try again")
         store.notice?.act?()
         try await until("saved") { frame.saved == [usual] }
@@ -158,7 +189,7 @@ final class NightWorkTests: XCTestCase {
         try await until("silent") { store.link.isLost }
         XCTAssertFalse(night.turn(true, store), "The switch goes back")
         XCTAssertEqual(night.reading(store), .off)
-        XCTAssertEqual(store.notice?.text, "“Off at night” wasn't sent. Can't reach the frame.")
+        XCTAssertEqual(store.notice?.text, "“Off at night” wasn’t sent. Can’t reach the frame.")
         frame.isSilent = false
         store.notice?.act?()
         try await until("saved") { frame.saved == [usual] }

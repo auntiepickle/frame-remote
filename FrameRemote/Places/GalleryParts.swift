@@ -42,7 +42,7 @@ struct GalleryShade: View {
     /// The words reach up to its upper edge.
     var isWhole = false
 
-    private static let tone = Color(red: 12 / 255, green: 10 / 255, blue: 8 / 255)
+    static let tone = Color(red: 12 / 255, green: 10 / 255, blue: 8 / 255)
     private static let stops: [Gradient.Stop] = [
         .init(color: tone.opacity(0.78), location: 0), .init(color: tone.opacity(0.7), location: 0.26),
         .init(color: tone.opacity(0.46), location: 0.44), .init(color: tone.opacity(0.18), location: 0.6),

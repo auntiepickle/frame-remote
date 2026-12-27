@@ -43,7 +43,7 @@ final class FindTests: XCTestCase {
     func testNotFoundAndTyped() {
         let app = start(["-testFind", nowhere])
         app.buttons["Find it"].tap()
-        waitUntil("it gives up", 20) { self.title(app) == "Can't find your frame" }
+        waitUntil("it gives up", 20) { self.title(app) == "Can’t find your frame" }
         take("find-not-found", app)
         app.buttons["Try again"].tap()
         waitUntil("it looks again", 5) { self.title(app) == "Looking for your frame" }
@@ -86,7 +86,7 @@ final class FindTests: XCTestCase {
         XCTAssertEqual(digits(app), "4 digits typed")
         app.buttons["pin.unlock"].tap()
         let line = app.staticTexts["find.line"].firstMatch
-        waitUntil("the PIN is wrong", 15) { line.exists && line.label.hasPrefix("That PIN isn't right") }
+        waitUntil("the PIN is wrong", 15) { line.exists && line.label.hasPrefix("That PIN isn’t right") }
         XCTAssertTrue(page.exists)
         XCTAssertEqual(digits(app), "No digits typed")
         take("find-pin-wrong", app)

@@ -23,7 +23,9 @@ extension View {
     @ViewBuilder
     func onGlass(_ shape: some InsettableShape, isTouched: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
-            glassEffect(isTouched ? .regular.interactive() : .regular, in: shape)
+            // Lighter in one version of iOS than in another: with the shade white words stand out in all of them.
+            let glass = Glass.regular.tint(Colors.glass)
+            glassEffect(isTouched ? glass.interactive() : glass, in: shape)
         } else {
             modifier(PlainGlass(shape: shape))
         }

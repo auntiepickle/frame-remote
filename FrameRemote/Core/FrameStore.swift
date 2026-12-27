@@ -611,7 +611,7 @@ final class FrameStore {
     // MARK: What a change is
 
     private enum Words {
-        static let noAnswer = "Can't reach the frame."
+        static let noAnswer = "Can’t reach the frame."
         static let refused = "The frame did not do it."
         static let tryAgain = "Try again"
     }
@@ -624,6 +624,7 @@ final class FrameStore {
             switch mark {
             case nil: self = .wall
             case .less(let key)?: self = .of(.heart(key))       // one choice with two buttons
+            case .automatic?: self = .of(.brightness)           // and here as well
             case let mark?: self = .of(mark)
             }
         }
@@ -678,14 +679,14 @@ final class FrameStore {
             return true
         case .silent(let since):
             let time = since.formatted(date: .omitted, time: .shortened)
-            say("“\(name)” wasn't sent. \(Words.noAnswer) Last seen \(time).", Words.tryAgain, retry(again))
+            say("“\(name)” wasn’t sent. \(Words.noAnswer) Last seen \(time).", Words.tryAgain, retry(again))
         case .pinNeeded:
             afterUnlock = again
             onPINNeeded?()
         case .networkRefused:
-            say("“\(name)” wasn't sent. Allow Local Network in Settings, so the app can find your frame.")
+            say("“\(name)” wasn’t sent. Allow Local Network in Settings, so the app can find your frame.")
         case .unknownName:
-            say("“\(name)” wasn't sent. Your frame does not accept this address yet. Open the app once at home, then it works.")
+            say("“\(name)” wasn’t sent. Your frame does not accept this address yet. Open the app once at home, then it works.")
         }
         return false
     }
@@ -736,7 +737,7 @@ final class FrameStore {
     }
 
     private func failed(_ job: Job, _ error: FrameError) -> Bool {
-        let lost = "“\(job.name)” wasn't sent. "
+        let lost = "“\(job.name)” wasn’t sent. "
         switch error {
         case .refused(_, let message):
             say(message.isEmpty ? job.refusal : message)
@@ -1211,12 +1212,12 @@ final class FrameStore {
             if try await stateNow().media?.screenOn == true { return }
             try await pause(.seconds(1))
         }
-        throw FrameError.refused(status: 200, message: "The frame's screen didn't turn on.")
+        throw FrameError.refused(status: 200, message: "The frame’s screen didn’t turn on.")
     }
 
     func setBrightness(_ level: Int) {
         let once = UUID().uuidString
-        change("Brightness", .brightness, refusal: "This frame's screen has no brightness to set.", show: { [self] in
+        change("Brightness", .brightness, refusal: "This frame’s screen has no brightness to set.", show: { [self] in
             add(.brightness, isIn: { $0.state?.ambient?.panelBrightness == level }, apply: { seen in
                 seen.state?.ambient?.panelBrightness = level
                 seen.state?.ambient?.settings?.autoBrightness = false

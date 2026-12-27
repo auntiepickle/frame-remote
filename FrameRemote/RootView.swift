@@ -22,7 +22,8 @@ struct RootView: View {
             }
         }
         .foregroundStyle(Colors.ink)
-        .tint(Colors.accent)
+        // White symbols in menus and in the column too. The accent is given by name to the few things that have it.
+        .tint(Colors.ink)
         .preferredColorScheme(.dark)
     }
 }

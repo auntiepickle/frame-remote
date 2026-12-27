@@ -32,6 +32,13 @@ final class GamesArcade {
 
     func readAgain() { tries += 1 }
 
+    /// The list was pulled down.
+    func refresh(_ store: FrameStore) async {
+        await store.refreshLists(now: true)
+        // On a frame without cartridges there is nothing to be read.
+        if cartridges != nil || hasFailed { await read(store) }
+    }
+
     func read(_ store: FrameStore) async {
         hasFailed = false
         do {

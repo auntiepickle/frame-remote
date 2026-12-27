@@ -17,7 +17,7 @@ final class FindPlacesTests: XCTestCase {
 
     private let duoFold = CGRect(x: 455, y: 0, width: 41, height: 669)
     private let found = FindPage(title: "Is this your frame?", text: "It shows “Sudden Shower over Shin-Ōhashi Bridge”")
-    private let long = FindPage(title: "Can't find your frame", points: ["Something else on your Wi-Fi answers in its place.",
+    private let long = FindPage(title: "Can’t find your frame", points: ["Something else on your Wi-Fi answers in its place.",
                                                                          "Press the button on top of the frame twice, quickly.",
                                                                          "Then type the address that it shows."])
 
@@ -40,11 +40,11 @@ final class FindPlacesTests: XCTestCase {
 
         let address = FindPlaces.at(phone, .address, hasDone: false)
         XCTAssertEqual(address.words, rect(28, 129, 337, 139))
-        XCTAssertEqual(address.entry, rect(28, 280, 337, 158))
+        XCTAssertEqual(address.entry, rect(28, 280, 337, 154))
         XCTAssertEqual(address.buttons, rect(28, 764, 337, 44))
         let typing = FindPlaces.at(phone, .address, hasDone: false, keyboard: 336)
         XCTAssertEqual(typing.words, address.words, "Nothing moves when the keyboard comes")
-        XCTAssertEqual(typing.entry, rect(28, 280, 337, 150))
+        XCTAssertEqual(typing.entry, rect(28, 280, 337, 146))
         XCTAssertEqual(typing.buttons.height, 0)
 
         let pin = FindPlaces.at(phone, .pin, hasDone: true)
@@ -86,8 +86,8 @@ final class FindPlacesTests: XCTestCase {
         XCTAssertEqual(frame.buttons, rect(328, 220, 400, 104))
         XCTAssertEqual(FindPlaces.at(side, .pin, hasDone: true).entry, rect(450, 91, 323, 256))
         let typing = FindPlaces.at(side, .address, hasDone: false, keyboard: 210)
-        XCTAssertEqual(typing.words, rect(79, 25, 323, 135))
-        XCTAssertEqual(typing.entry, rect(450, 25, 323, 150))
+        XCTAssertEqual(typing.words, rect(79, 29, 323, 135))
+        XCTAssertEqual(typing.entry, rect(450, 29, 323, 146))
     }
 
     func testAPhoneBentLikeALaptop() {
@@ -95,7 +95,7 @@ final class FindPlacesTests: XCTestCase {
         XCTAssertEqual(pin.words, rect(135, 162, 400, 150), "Above")
         XCTAssertEqual(pin.entry, rect(135, 561, 400, 256), "And below the fold")
         let typing = FindPlaces.at(laptop, .address, hasDone: true, keyboard: 336)
-        XCTAssertEqual(typing.entry, rect(135, 251, 400, 150))
+        XCTAssertEqual(typing.entry, rect(135, 251, 400, 146))
     }
 
     func testTheLargestLetters() {

@@ -23,7 +23,8 @@ struct GalleryBand: View {
             .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
             .background { picture }
             .clipShape(form)
-            .contentShape(.contextMenuPreview, form)
+            // Lifted from the list it is a card, and has a card's corners.
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: isWhole ? 20 : 18, style: .continuous))
             .contextMenu { GalleryMenu(store: store, name: gallery.name, choice: choice) }
             .accessibilityElement(children: .contain)
     }
@@ -60,7 +61,7 @@ struct GalleryBand: View {
     /// The button behind them says the same, and gets the tap.
     private func words(lines: Int) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(gallery.name)
+            Text(gallery.name.unbroken)
                 .font(.system(size: isWhole ? letter : letter * 0.88, weight: .medium, design: .serif))
                 .lineLimit(lines)
                 .minimumScaleFactor(0.75)

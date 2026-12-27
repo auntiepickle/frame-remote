@@ -141,7 +141,9 @@ struct WallList: View {
     @ViewBuilder private var words: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let piece {
-                Text(piece.title).font(Styles.title).accessibilityAddTraits(.isHeader).accessibilityIdentifier("wall.title")
+                Text(piece.title.unbroken).font(Styles.title).accessibilityAddTraits(.isHeader)
+                    .accessibilityLabel(piece.title)
+                    .accessibilityIdentifier("wall.title")
                 if !piece.second.isEmpty {
                     Text(piece.second).font(Styles.row).foregroundStyle(Colors.faint).accessibilityIdentifier("wall.second")
                 }

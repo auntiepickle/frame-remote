@@ -315,7 +315,7 @@ final class FrameStoreTests: XCTestCase {
 
         store.next()
         XCTAssertNil(store.going)
-        XCTAssertEqual(store.notice?.text.hasPrefix("“Next” wasn't sent. Can't reach the frame."), true)
+        XCTAssertEqual(store.notice?.text.hasPrefix("“Next” wasn’t sent. Can’t reach the frame."), true)
         XCTAssertEqual(script.calls("control"), [])
     }
 
@@ -651,7 +651,7 @@ final class FrameStoreTests: XCTestCase {
         script.dead = ["eo2.local"]
         script.errors["collection"] = [.noAnswer]
         await store.refreshLists(now: true)
-        XCTAssertEqual(store.notice?.text, "Can't reach the frame.")
+        XCTAssertEqual(store.notice?.text, "Can’t reach the frame.")
         XCTAssertEqual(store.pieces.count, 2)
     }
 

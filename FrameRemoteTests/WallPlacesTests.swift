@@ -30,7 +30,7 @@ final class WallPlacesTests: XCTestCase {
             XCTAssertEqual(places.form, .upright)
             XCTAssertTrue(places.canRest)
             XCTAssertEqual(places.wall, one.wall)
-            XCTAssertEqual(places.actions, rect(14, one.actions, one.space.size.width - 28, 64))
+            XCTAssertEqual(places.actions, rect(12, one.actions, one.space.size.width - 24, 64))
             XCTAssertEqual(places.row, rect(12, one.row, one.space.size.width - 24, 50))
             XCTAssertEqual(places.label?.height, 133)
             XCTAssertNil(places.list)
@@ -52,7 +52,7 @@ final class WallPlacesTests: XCTestCase {
 
         let whole = WallPlaces.at(phone, .whole)
         XCTAssertEqual(whole.wall, rect(8, 59, 377, 670))
-        XCTAssertEqual(whole.small, rect(16, 735, 361, 30))
+        XCTAssertEqual(whole.small, rect(12, 735, 369, 30))
         XCTAssertEqual(whole.row, rest.row, "The row stays where it is")
     }
 
@@ -80,7 +80,7 @@ final class WallPlacesTests: XCTestCase {
         XCTAssertEqual(touched.form, .upright)
         XCTAssertEqual(touched.wall, rect(122, 24, 362, 643))
         XCTAssertEqual(touched.label, rect(77, 679, 452, 124))
-        XCTAssertEqual(touched.actions, rect(67, 811, 472, 64))
+        XCTAssertEqual(touched.actions, rect(65, 811, 476, 64))
         XCTAssertEqual(touched.row, rect(65, 885, 476, 50))
         XCTAssertEqual(WallPlaces.at(duo, .rest).wall, rect(0, 0, 605, 951))
         XCTAssertNil(WallPlaces.at(duo, .rest).fill, "Nothing but the picture and the row")
@@ -128,7 +128,7 @@ final class WallPlacesTests: XCTestCase {
     func testTheLargestLetters() {
         let places = WallPlaces.at(space(393, 852, top: 59, bottom: 34, large: true), .touched)
         XCTAssertEqual(places.wall, rect(117, 63, 160, 284))
-        XCTAssertEqual(places.list, rect(8, 361, 377, 405))
+        XCTAssertEqual(places.list, rect(12, 361, 369, 405))
         XCTAssertNil(places.label)
         XCTAssertNil(places.actions)
     }
@@ -138,13 +138,13 @@ final class WallPlacesTests: XCTestCase {
         let piece = WallPlaces.Step.panel(Panel(height: 520, share: 0.55, hidesName: true))
         let phone = space(393, 852, top: 59, bottom: 34)
         XCTAssertEqual(WallPlaces.at(phone, frame).wall, rect(98, 63, 197, 351))
-        XCTAssertEqual(WallPlaces.at(phone, frame).panel, rect(8, 428, 377, 338))
+        XCTAssertEqual(WallPlaces.at(phone, frame).panel, rect(12, 428, 369, 338))
         XCTAssertEqual(WallPlaces.at(phone, piece).wall, rect(114, 63, 166, 295))
-        XCTAssertEqual(WallPlaces.at(phone, piece).panel, rect(8, 372, 377, 394))
+        XCTAssertEqual(WallPlaces.at(phone, piece).panel, rect(12, 372, 369, 394))
         XCTAssertNil(WallPlaces.at(phone, piece).label)
         // On a small phone a short panel is whole, and on the smallest the picture gives way for it as far as 150.
-        XCTAssertEqual(WallPlaces.at(space(375, 667, top: 20), frame).panel, rect(8, 253, 359, 338))
-        XCTAssertEqual(WallPlaces.at(space(320, 568, top: 20), frame).panel, rect(8, 188, 304, 304))
+        XCTAssertEqual(WallPlaces.at(space(375, 667, top: 20), frame).panel, rect(12, 253, 351, 338))
+        XCTAssertEqual(WallPlaces.at(space(320, 568, top: 20), frame).panel, rect(12, 188, 296, 304))
         XCTAssertEqual(WallPlaces.at(space(320, 568, top: 20), frame).wall, rect(118, 24, 84, 150))
 
         let open = space(951, 669, bottom: 20, column: .trailing, folds: [Fold(frame: duoFold, isActive: true)])
@@ -155,6 +155,22 @@ final class WallPlacesTests: XCTestCase {
         let iPad = WallPlaces.at(space(1376, 1032, top: 24, bottom: 20), piece)
         let panel = try XCTUnwrap(iPad.panel)
         XCTAssertFalse(crosses(iPad.page, panel))
+    }
+
+    /// A line above the list makes the panel higher, and one with little on it leaves the picture more room.
+    func testPanelsOfOtherHeights() throws {
+        let phone = space(393, 852, top: 59, bottom: 34)
+        var frame = try XCTUnwrap(Place.frame.panel)
+        frame.height += Panel.line
+        XCTAssertEqual(WallPlaces.at(phone, .panel(frame)).panel, rect(12, 352, 369, 414))
+        XCTAssertEqual(WallPlaces.at(phone, .panel(try XCTUnwrap(Place.connection.panel))).panel, rect(12, 376, 369, 390))
+        let stored = WallPlaces.at(phone, .panel(.stored))
+        XCTAssertEqual(stored.panel, rect(12, 506, 369, 260))
+        XCTAssertGreaterThan(stored.wall.width, WallPlaces.at(phone, .panel(frame)).wall.width)
+    }
+
+    func testEachPanelHasItsOwnTitle() {
+        XCTAssertEqual([Place.frame, .more, .connection].map { $0.title }, ["Frame", "More settings", "Connection"])
     }
 
     func testAPhoneBentLikeALaptop() {
@@ -207,7 +223,7 @@ final class WallPlacesTests: XCTestCase {
 
     private func look(at space: WallSpace, line: UInt = #line) {
         for step in [WallPlaces.Step.rest, .whole, .touched, .panel(Panel(height: 338, share: 0.6, isShort: true)),
-                     .panel(Panel(height: 520, share: 0.55, hidesName: true))] {
+                     .panel(Panel(height: 520, share: 0.55, hidesName: true)), .panel(.stored)] {
             let places = WallPlaces.at(space, step)
             let window = CGRect(origin: .zero, size: space.size)
             let isAlone = places.canRest && (step == .rest || step == .whole)

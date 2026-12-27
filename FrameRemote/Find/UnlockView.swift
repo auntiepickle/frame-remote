@@ -146,12 +146,14 @@ private struct UnlockSurface: View {
                 .keyboardShortcut(.return, modifiers: [])
                 .accessibilityIdentifier("pin.unlock")
             Button { isHelpOpen = true } label: {
-                Text(FindWords.noOne)
-                    .font(Styles.second.weight(.semibold))
-                    .underline()
-                    .foregroundStyle(Colors.ink)
-                    .frame(maxWidth: .infinity, minHeight: FindPlaces.quiet)
-                    .contentShape(.rect)
+                HStack(spacing: 5) {
+                    Text(FindWords.noOne)
+                    Image(systemName: Symbols.next).imageScale(.small).accessibilityHidden(true)
+                }
+                .font(Styles.second.weight(.semibold))
+                .foregroundStyle(Colors.ink)
+                .frame(maxWidth: .infinity, minHeight: FindPlaces.quiet)
+                .contentShape(.rect)
             }
             .buttonStyle(Pressed())
         }

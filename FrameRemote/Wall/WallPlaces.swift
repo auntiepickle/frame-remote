@@ -64,6 +64,8 @@ struct WallPlaces: Equatable {
     var canRest: Bool { form == .upright }
 
     static let least: CGFloat = 140
+    /// At the left and right of everything that floats above or below the picture, so that their edges are in one line.
+    private static let side: CGFloat = 12
     private static let rowHeight: CGFloat = 50
     private static let tiles: CGFloat = 64
     /// What a line of words with its buttons needs.
@@ -95,9 +97,10 @@ struct WallPlaces: Equatable {
     /// `picture` nil: label and actions have no room, so they are a list.
     private static func upright(_ area: Area, _ space: WallSpace, _ step: Step, picture: CGRect?, labelHeight: CGFloat) -> WallPlaces {
         let words = area.words
-        var places = WallPlaces(form: .upright, content: area.content, row: rect(words.minX + 12, area.rowTop, words.width - 24, rowHeight),
+        var places = WallPlaces(form: .upright, content: area.content,
+                                row: rect(words.minX + side, area.rowTop, words.width - 2 * side, rowHeight),
                                 page: area.content, isTight: area.hasColumn)
-        places.message = rect(words.minX + 12, area.rowTop - 12 - 52, words.width - 24, 52)
+        places.message = rect(words.minX + side, area.rowTop - 12 - 52, words.width - 2 * side, 52)
         switch step {
         case .rest:
             places.capsule = places.message
@@ -109,7 +112,7 @@ struct WallPlaces: Equatable {
         case .whole:
             places.capsule = places.message
             places.wall = fitted(area, top: area.top, bottom: area.rowTop - 44, most: area.width - 16)
-            places.small = rect(area.left + 16, places.wall.maxY + 6, area.width - 32, 30)
+            places.small = rect(area.left + side, places.wall.maxY + 6, area.width - 2 * side, 30)
             places.held = inner(places.wall)
         case .touched, .panel:
             if !area.hasColumn { places.fill = rect(area.right - 56, area.top + 4, 44, 44) }
@@ -119,20 +122,20 @@ struct WallPlaces: Equatable {
                 let usual = min((room * panel.share).rounded(), max(200, room - 206))
                 let most = panel.isShort ? max(usual, room - 178) : usual
                 let height = min((panel.height * space.letters).rounded(), most)
-                let place = rect(words.minX + 8, area.rowTop - 10 - height, words.width - 16, height)
+                let place = rect(words.minX + side, area.rowTop - 10 - height, words.width - 2 * side, height)
                 places.panel = place
                 places.wall = fitted(area, top: area.top + 4, bottom: place.minY - 14, most: area.width - 116)
             } else if let picture {
                 places.wall = picture
                 places.label = rect(words.minX + 24, picture.maxY + 12, words.width - 48, labelHeight)
-                places.actions = rect(words.minX + 14, area.rowTop - 10 - tiles, words.width - 28, tiles)
+                places.actions = rect(words.minX + side, area.rowTop - 10 - tiles, words.width - 2 * side, tiles)
             } else {
                 // The list wants 200; the picture gives way as far as it can.
                 let top = area.top + 4
                 let height = min(284, max(249, area.rowTop - 10 - 200 - 14 - top))
                 places.wall = fitted(area, top: top, bottom: top + height, most: 160)
                 let below = places.wall.maxY + 14
-                let rest = rect(words.minX + 8, below, words.width - 16, area.rowTop - 10 - below)
+                let rest = rect(words.minX + side, below, words.width - 2 * side, area.rowTop - 10 - below)
                 if case .panel = step { places.panel = rest } else { places.list = rest }
             }
             places.held = inner(places.wall)
@@ -195,18 +198,19 @@ struct WallPlaces: Equatable {
     private static func above(_ area: Area, _ space: WallSpace, _ fold: Fold, _ panel: Panel?) -> WallPlaces {
         let words = area.words, top = fold.frame.maxY + 12, room = area.rowTop - 10 - top
         let label = (133 * space.letters).rounded()
-        var places = WallPlaces(form: .above, content: area.content, row: rect(words.minX + 12, area.rowTop, words.width - 24, rowHeight),
-                                page: rect(words.minX + 8, top, words.width - 16, area.rowTop - 8 - top))
+        var places = WallPlaces(form: .above, content: area.content,
+                                row: rect(words.minX + side, area.rowTop, words.width - 2 * side, rowHeight),
+                                page: rect(words.minX + side, top, words.width - 2 * side, area.rowTop - 8 - top))
         places.wall = fitted(area, top: area.top, bottom: fold.frame.minY - 20, most: area.width - 116, isCentred: true)
         if space.isLargeText || room < label + 6 + tiles {
-            places.list = rect(words.minX + 8, top, words.width - 16, room)
+            places.list = rect(words.minX + side, top, words.width - 2 * side, room)
         } else {
             places.label = rect(words.minX + 24, top, words.width - 48, label)
-            places.actions = rect(words.minX + 14, top + label + 6, words.width - 28, tiles)
+            places.actions = rect(words.minX + side, top + label + 6, words.width - 2 * side, tiles)
             places.details = below(places.actions, area)
         }
-        if let panel { places.panel = instead(of: places.label, panel, rect(words.minX + 8, top, words.width - 16, room)) }
-        places.message = foot(of: places.page)
+        if let panel { places.panel = instead(of: places.label, panel, rect(words.minX + side, top, words.width - 2 * side, room)) }
+        places.message = foot(of: places.page, side: 0)
         places.held = inner(places.wall)
         places.running = running(places)
         return places
@@ -231,7 +235,10 @@ struct WallPlaces: Equatable {
         return place
     }
 
-    private static func foot(of page: CGRect) -> CGRect { rect(page.minX + 8, page.maxY - 60, page.width - 16, 52) }
+    /// `side`: a page beside the picture reaches that much further than the row.
+    private static func foot(of page: CGRect, side: CGFloat = 8) -> CGRect {
+        rect(page.minX + side, page.maxY - 60, page.width - 2 * side, 52)
+    }
 
     /// The largest picture of 9:16 between two heights. One that would end on half a point is a little narrower, not wider.
     private static func fitted(_ area: Area, top: CGFloat, bottom: CGFloat, most: CGFloat, isCentred: Bool = false) -> CGRect {

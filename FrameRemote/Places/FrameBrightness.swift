@@ -6,6 +6,8 @@ struct FrameBrightness: View {
     let level: Int
     /// The frame goes by the light in the room, until somebody sets the brightness here.
     let isAutomatic: Bool
+    /// Hands it back to that light. nil: the frame has no sensor.
+    let automatic: (() -> Void)?
     let set: (Int) -> Void
     @State private var held: Held?
     /// iOS may take the finger away, for a call or a gesture of its own, and then says nothing but this.
@@ -20,30 +22,80 @@ struct FrameBrightness: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Text("Brightness").font(Styles.second.weight(.semibold)).foregroundStyle(Colors.ink)
-                Spacer(minLength: 0)
-                Text(isAutomatic && held == nil ? "Automatic" : "\(shown)%").font(Styles.running).foregroundStyle(Colors.faint)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    name
+                    Spacer(minLength: 0)
+                    reading(.trailing)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    reading(.leading)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    name
+                    reading(.leading, isStacked: true)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 2) {
                 key(Symbols.dimmer, isUp: false)
                 GeometryReader { place in track(place.size.width) }.frame(height: 44)
                 key(Symbols.brighter, isUp: true)
             }
             .padding(.horizontal, -12)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Brightness")
+            .accessibilityValue(isAutomatic ? "Automatic, \(shown) percent" : "\(shown) percent")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: step(isUp: true)
+                case .decrement: step(isUp: false)
+                @unknown default: break
+                }
+            }
+            .accessibilityIdentifier("frame.brightness")
         }
         .onChange(of: isHeld) { if !isHeld { held = nil } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Brightness")
-        .accessibilityValue(isAutomatic ? "Automatic, \(shown) percent" : "\(shown) percent")
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(isUp: true)
-            case .decrement: step(isUp: false)
-            @unknown default: break
+    }
+
+    // What the track says for VoiceOver, it need not hear twice.
+    private var name: some View {
+        Text("Brightness").font(Styles.second.weight(.semibold)).foregroundStyle(Colors.ink).lineLimit(1).accessibilityHidden(true)
+    }
+
+    /// The value, and the chip beside or below it.
+    private func reading(_ side: HorizontalAlignment, isStacked: Bool = false) -> some View {
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: side, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        return ZStack(alignment: Alignment(horizontal: side, vertical: .center)) {
+            // All that can stand here keeps its room: the track must not move away below a finger.
+            Group {
+                value("Automatic")
+                layout {
+                    value("100%")
+                    if automatic != nil { FrameChip(title: "Automatic") {} }
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            layout {
+                value(isAutomatic && held == nil ? "Automatic" : "\(shown)%")
+                chip
             }
         }
-        .accessibilityIdentifier("frame.brightness")
+    }
+
+    private func value(_ text: String) -> some View {
+        Text(text).font(Styles.running).foregroundStyle(Colors.faint).lineLimit(1).accessibilityHidden(true)
+    }
+
+    /// The way back, where the automatic was lost.
+    @ViewBuilder private var chip: some View {
+        if let automatic, !isAutomatic {
+            FrameChip(title: "Automatic", act: automatic)
+                .accessibilityLabel("Automatic brightness")
+                .accessibilityIdentifier("frame.automatic")
+        }
     }
 
     private var shown: Int { held?.level ?? level }

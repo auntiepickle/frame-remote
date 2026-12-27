@@ -30,7 +30,7 @@ final class FindPinTests: XCTestCase {
         XCTAssertEqual(entry.digits, "")
         XCTAssertEqual(entry.misses, 1)
         XCTAssertNil(entry.asked)
-        XCTAssertEqual(FindWords.line(entry), "That PIN isn't right. Try again.")
+        XCTAssertEqual(FindWords.line(entry), "That PIN isn’t right. Try again.")
         entry.press("9")
         XCTAssertNil(FindWords.line(entry))
     }
@@ -43,7 +43,7 @@ final class FindPinTests: XCTestCase {
             entry.failed(error)
             XCTAssertEqual(entry.digits, "1234")
             XCTAssertEqual(entry.misses, 0)
-            XCTAssertNotEqual(FindWords.line(entry), "That PIN isn't right. Try again.")
+            XCTAssertNotEqual(FindWords.line(entry), "That PIN isn’t right. Try again.")
             XCTAssertNotNil(FindWords.line(entry))
             entry.unlock()
             XCTAssertEqual(entry.asked?.count, 2, "The same digits once more are another try")

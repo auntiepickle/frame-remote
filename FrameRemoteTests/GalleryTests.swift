@@ -36,8 +36,8 @@ final class GalleryTests: XCTestCase {
     }
 
     func testWhatLessOftenAnswers() {
-        XCTAssertEqual(GalleryDeeds.answer(isLess: true, isInOrder: false), "You'll see this half as often.")
-        XCTAssertEqual(GalleryDeeds.answer(isLess: false, isInOrder: false), "You'll see this as often as the others.")
+        XCTAssertEqual(GalleryDeeds.answer(isLess: true, isInOrder: false), "You’ll see this half as often.")
+        XCTAssertEqual(GalleryDeeds.answer(isLess: false, isInOrder: false), "You’ll see this as often as the others.")
         XCTAssertEqual(GalleryDeeds.answer(isLess: true, isInOrder: true), "The wall plays in order; this changes nothing now.")
     }
 

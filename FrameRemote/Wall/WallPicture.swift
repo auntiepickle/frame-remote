@@ -148,7 +148,7 @@ struct TurnOn: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            RoundButton("Turn on the frame's screen", Symbols.power, size: isSmall ? 52 : 72, act: act)
+            RoundButton("Turn on the frame’s screen", Symbols.power, size: isSmall ? 52 : 72, act: act)
                 .accessibilityIdentifier("wall.turnOn")
             VStack(spacing: 8) {
                 Text(Words.turnOn).font(Styles.button).accessibilityHidden(true)

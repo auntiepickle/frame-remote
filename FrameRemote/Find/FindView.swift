@@ -125,7 +125,7 @@ private struct FindSurface: View {
 
     private var field: some View {
         VStack(spacing: FindPlaces.gap) {
-            TextField("Address", text: $work.flow.typed, prompt: Text("Address").foregroundStyle(Colors.faint))
+            TextField("Address", text: $work.flow.typed, prompt: Text(verbatim: "192.168.1.20").foregroundStyle(Colors.faint))
                 .font(Styles.row)
                 .foregroundStyle(Colors.ink)
                 // Digits and dots come first there, and letters are one tap away.
@@ -137,7 +137,7 @@ private struct FindSurface: View {
                 .onSubmit { connect() }
                 .padding(.horizontal, 18)
                 .frame(minHeight: FindPlaces.field)
-                .background(Colors.fill, in: .rect(cornerRadius: 18))
+                .background(Colors.fill, in: .rect(cornerRadius: 25, style: .continuous))
                 .accessibilityIdentifier("find.address")
             FindButton(title: "Connect", isMain: true) { connect() }
             FindLine(text: line, isWaiting: work.flow.isAsking)

@@ -27,16 +27,23 @@ enum ConnectionWords {
         case .unknownName: return "Address not accepted"
         case .fresh, .starting, .pinNeeded:
             guard address == current else { return "Not in use" }
-            return roundTrip.map { "Answers in \(time($0))" } ?? "Answers"
+            guard let roundTrip, roundTrip >= slow else { return "Answers" }
+            return "Answers in \(time(roundTrip))"
         }
     }
 
-    /// "0.3 s". Never "0.0 s": it did take a moment.
+    /// Below this nobody has to wait, and so there is nothing to say.
+    private static let slow = Duration.seconds(1)
+
+    /// "1.2 sec". Never "0.0 sec": it did take a moment.
     static func time(_ duration: Duration) -> String {
         let parts = duration.components
         let seconds = max(0.1, Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
-        return "\(seconds.formatted(.number.precision(.fractionLength(seconds < 9.95 ? 1 : 0)))) s"
+        return "\(seconds.formatted(.number.precision(.fractionLength(seconds < 9.95 ? 1 : 0)))) sec"
     }
+
+    /// The frame's own website, at the address that is in use.
+    static func website(_ record: FrameRecord, _ current: FrameAddress?) -> URL { (current ?? record.home).url("/app") }
 
     /// "Picture Rail 0.1.0", by the names in Info.plist.
     static func version(_ info: [String: Any]?) -> String {

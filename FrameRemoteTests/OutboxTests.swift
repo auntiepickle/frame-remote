@@ -521,7 +521,7 @@ final class OutboxTests: XCTestCase {
         frame.setSilent(true)
         let outbox = makeOutbox(frame, book)
         await outbox.refresh()
-        XCTAssertEqual(outbox.items.map { $0.step }, [.failed("Can't reach the frame.")])
+        XCTAssertEqual(outbox.items.map { $0.step }, [.failed("Can’t reach the frame.")])
         XCTAssertEqual(looks.last, false)
     }
 

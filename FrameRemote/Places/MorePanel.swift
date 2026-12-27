@@ -4,19 +4,14 @@ import SwiftUI
 struct MorePanel: View {
     let store: FrameStore
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let has = FrameHas(store.state), night = NightWork.of(store), reading = night.reading(store)
+        let night = NightWork.of(store), reading = night.reading(store)
         VStack(alignment: .leading, spacing: 0) {
-            if let isOn = has.isAutomatic {
-                FrameSwitch("Automatic brightness", id: "frame.automatic", isOn: isOn) { isOn in
-                    store.setAutomatic(isOn)
-                    return store.isWaiting(.automatic)
-                }
-                .pale(store.link)
-            }
             if let reading { nights(reading, night).padding(.top, 4).padding(.bottom, 8) }
             FrameLink(title: Place.connection.title) { model.open(.connection) }.accessibilityIdentifier("frame.connection")
+            FrameLink(title: "More on the website", symbol: Symbols.website) { openURL(website) }.accessibilityIdentifier("frame.website")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .asksBeforeLight(store, night)
@@ -24,9 +19,11 @@ struct MorePanel: View {
         .deaf(after: 0, isNew: true)
     }
 
+    private var website: URL { ConnectionWords.website(store.record, store.address) }
+
     @ViewBuilder private func nights(_ reading: NightHours.Reading, _ night: NightWork) -> some View {
         if reading == .byHand {
-            FrameFact(title: NightWork.name, value: "Set by hand on the website").accessibilityIdentifier("night.byHand")
+            FrameFact(title: NightWork.name, value: "Set by hand on the website", website: website).accessibilityIdentifier("night.byHand")
         } else {
             let hours = night.hours(store), isOff = reading == .off
             VStack(alignment: .leading, spacing: 8) {

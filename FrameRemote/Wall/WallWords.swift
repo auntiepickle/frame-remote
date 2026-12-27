@@ -108,7 +108,7 @@ enum WallWords {
     static func line(_ now: WallNow) -> WallLine? {
         if let line = lost(now) { return line }
         if let failure = now.failure {
-            return WallLine(text: failure, short: failure, button: now.failureButton, act: now.failureButton == nil ? nil : .failure)
+            return WallLine(text: failure, short: brief(failure), button: now.failureButton, act: now.failureButton == nil ? nil : .failure)
         }
         // What was taken down stands before what comes next, or its button would come too late.
         if let line = now.answer.flatMap({ takenDown($0, isGoing: now.going != nil) }) { return line }
@@ -126,6 +126,11 @@ enum WallWords {
 
     private static let looking = "Looking for the frame…"
 
+    /// On the capsule one sentence has no period. Where there are two, both keep theirs.
+    private static func brief(_ text: String) -> String {
+        text.hasSuffix(".") && !text.contains(". ") ? String(text.dropLast()) : text
+    }
+
     /// The frame does not answer, or not as it should.
     private static func lost(_ now: WallNow) -> WallLine? {
         switch now.link {
@@ -138,7 +143,7 @@ enum WallWords {
             if let failure = now.failure {
                 // "“Next” wasn't sent. Can't reach the frame. Last seen 9:20 PM.": there is room for the first two.
                 line.text = failure.components(separatedBy: " Last seen ")[0]
-                line.short = failure.components(separatedBy: " \(Words.silent)")[0]
+                line.short = brief(failure.components(separatedBy: " \(Words.silent)")[0])
                 if now.failureButton != nil { line.act = .failure }
             }
             return line
@@ -168,16 +173,29 @@ enum WallWords {
             if let progress, progress > 0 { return waits("Getting it ready, \(Int((min(progress, 1) * 100).rounded()))%") }
             return waits(soFar > 3 ? "Getting it ready, \(length(soFar)) so far" : "Getting it ready")
         case .failed(let reason):
-            let what = "Can't show \(going.title ?? "it")."
-            guard let last = reason.last else { return WallLine(text: what, short: what) }
-            return WallLine(text: "\(what) \(reason)\(".!?…".contains(last) ? "" : ".")", short: what)
+            let what = "Can’t show \(going.title ?? "it")"
+            guard let last = reason.last else { return WallLine(text: what + ".", short: what) }
+            return WallLine(text: "\(what). \(reason)\(".!?…".contains(last) ? "" : ".")", short: what)
         }
+    }
+
+    /// Whether the page of the games says the same by itself: beside a game stands what has become of it. `going` is what the store
+    /// follows; nil: at most the picture is late, or it hangs since a moment ago.
+    static func isSaidByGames(_ now: WallNow, _ going: Going?, isDrawnGame: (PieceKey) -> Bool) -> Bool {
+        guard lost(now) == nil, now.failure == nil else { return false }
+        if case .takenDown? = now.answer?.kind { return false }
+        guard let going else { return (now.going != nil || now.hasArrived) && now.state?.media?.current?.isGame == true }
+        // Only a cartridge has a title and no key. Its row gives the reason, too, when it could not be shown.
+        guard let key = going.key else { return going.title != nil }
+        // Beside a drawn game the button is there again then, and says nothing.
+        if case .failed = going.step { return false }
+        return isDrawnGame(key)
     }
 
     private static func takenDown(_ answer: WallAnswer, isGoing: Bool) -> WallLine? {
         guard case .takenDown(let piece) = answer.kind else { return nil }
         // Once another piece hangs, the line has to say which one it means.
-        return WallLine(text: isGoing ? "Taken down. It's in \(Words.storage)." : "“\(piece.title)” is in \(Words.storage).",
+        return WallLine(text: isGoing ? "Taken down. It’s in \(Words.storage)." : "“\(piece.title)” is in \(Words.storage).",
                         short: answer.isNew ? "Taken down" : nil, mark: isGoing ? .wait : .none, button: Words.putBack,
                         spoken: "\(Words.putBack) \(piece.title)", act: .putBack(piece.key))
     }
@@ -193,10 +211,10 @@ enum WallWords {
         case .tip:
             text = "Tap the picture to see all of it"
         case _ where isInOrder: text = "The wall plays in order; this changes nothing now."
-        case .less: text = "You'll see this half as often."
-        case .more, .takenDown: text = "You'll see this more often."
+        case .less: text = "You’ll see this half as often."
+        case .more, .takenDown: text = "You’ll see this more often."
         }
-        return WallLine(text: text, short: answer.isNew ? text : nil)
+        return WallLine(text: text, short: answer.isNew ? brief(text) : nil)
     }
 
     /// No piece is to be seen, or something lies over it.
@@ -221,7 +239,7 @@ enum WallWords {
 
     /// Why the wall is black. A dark time that is over was not the reason.
     static func off(_ now: WallNow) -> String {
-        guard let end = now.darkUntil, end > now.date else { return "The frame's screen is off" }
+        guard let end = now.darkUntil, end > now.date else { return "The frame’s screen is off" }
         return "Off until \(time(end, now))"
     }
 

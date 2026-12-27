@@ -4,12 +4,37 @@ import XCTest
 
 final class LookTests: XCTestCase {
     func testEachSymbolIsThere() {
-        for name in Symbols.all { XCTAssertNotNil(UIImage(systemName: name), name) }
+        for name in Symbols.all + [Symbols.website] { XCTAssertNotNil(UIImage(systemName: name), name) }
     }
 
     /// The colors of the catalog have to be called there as they are here, or iOS shows nothing.
     func testEachColorIsThere() {
         for name in ["Ground", "Accent"] { XCTAssertNotNil(UIColor(named: name), name) }
+    }
+
+    /// The mark after the hyphen keeps both parts of the word on one line.
+    func testANameBreaksBetweenItsWords() {
+        XCTAssertEqual("Over Shin-Ōhashi Bridge".unbroken, "Over Shin-\u{2060}Ōhashi Bridge")
+        for name in ["", "-", "Sea - Sky", "1889-90", "Blue-", "Quiet shores"] { XCTAssertEqual(name.unbroken, name) }
+    }
+
+    /// The source is there only where the tests run on the machine that built them. Swift's own code never has this sign, so outside a
+    /// comment it always stands in a text.
+    func testNoTextHasATypewritersApostrophe() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var count = 0
+        for part in ["FrameRemote", "Shared"] {
+            let files = FileManager.default.enumerator(at: folder.appendingPathComponent(part), includingPropertiesForKeys: nil)
+            while let file = files?.nextObject() as? URL {
+                guard file.pathExtension == "swift", let source = try? String(contentsOf: file, encoding: .utf8) else { continue }
+                count += 1
+                for line in source.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                    let code = line.components(separatedBy: " // ")[0]
+                    XCTAssertFalse(code.contains("'"), "\(file.lastPathComponent): \(code)")
+                }
+            }
+        }
+        if count == 0 { throw XCTSkip("The source is not on this machine") }
     }
 
     func testTheLightIsSmallAndKeepsItsRim() async throws {

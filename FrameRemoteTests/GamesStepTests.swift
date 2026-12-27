@@ -131,7 +131,7 @@ final class GamesStepTests: XCTestCase {
         XCTAssertEqual(words("unprobed"), "Not tried yet")
         XCTAssertEqual(words("nodemo"), "Shows only its title screen")
         XCTAssertEqual(words("fault"), "Left out after a fault")
-        XCTAssertEqual(words("nocore"), "This frame can't run it")
+        XCTAssertEqual(words("nocore"), "This frame can’t run it")
         XCTAssertEqual(words("off"), "Kept out")
         XCTAssertNil(words("something new"))
         XCTAssertNil(words(nil))

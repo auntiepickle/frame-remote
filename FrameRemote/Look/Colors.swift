@@ -16,6 +16,8 @@ enum Colors {
     /// Chosen, or switched on: a white field with dark words.
     static let on = Color.white.opacity(0.94)
     static let onInk = Color(red: 23 / 255, green: 19 / 255, blue: 13 / 255)
+    /// In the glass itself, below what stands on it. Not a color: it only takes light away.
+    static let glass = Color.black.opacity(0.3)
     /// In place of glass where somebody wants no transparency.
     static let solid = Color(red: 38 / 255, green: 34 / 255, blue: 30 / 255)
 }

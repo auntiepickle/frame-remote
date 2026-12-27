@@ -79,6 +79,8 @@ struct WallSurface: View {
                     if let places { parts(places) }
                 }
                 .animation(Motion.place(isReduced), value: model.way)
+                // It grows for a line above its list, and when a piece comes back from Storage.
+                .animation(Motion.place(isReduced), value: panel)
                 .ignoresSafeArea()
             }
         .ignoresSafeArea(.keyboard)
@@ -93,8 +95,25 @@ struct WallSurface: View {
         guard let measure, measure.window.size.width > 0 else { return nil }
         let space = WallSpace(size: measure.window.size, safe: measure.safe, column: columnEdge, isLargeText: letters.isAccessibilitySize,
                               letters: hundred / 100, folds: measure.window.folds)
-        if let panel = model.way.last?.panel { return WallPlaces.at(space, .panel(panel)) }
+        if let panel { return WallPlaces.at(space, .panel(panel)) }
         return WallPlaces.at(space, isTouched ? .touched : screen.isWhole && !isOff ? .whole : .rest)
+    }
+
+    /// How the panel stands that is open, if one is.
+    private var panel: Panel? {
+        guard let place = model.way.last, var panel = place.panel else { return nil }
+        if let viewed, isStored(viewed) { panel = .stored }
+        // What has to be said takes nothing from the list below it.
+        if WallWords.line(now)?.short != nil { panel.height += Panel.line }
+        // Nor does the wheel of a time that is open.
+        if place == .frame, NightWork.of(store).choice != nil { panel.height += NightTimes.wheelHeight }
+        return panel
+    }
+
+    /// Its panel offers nothing but the way back from Storage.
+    private func isStored(_ key: PieceKey) -> Bool {
+        let now = WallNow(link: store.link, state: store.state, stateAt: store.stateAt, going: store.going)
+        return PieceStep.of(key, store.pieces[key], now, isOff: isOff) == .putBack
     }
 
     // MARK: Where one is
@@ -146,19 +165,23 @@ struct WallSurface: View {
             words(places, line)
         }
         .accessibilityHidden(isHidden)
-        pages(places)
+        let isSaid = hasMessage(line, places)
+        pages(places, hasMessage: isSaid)
         GlassTogether(spacing: 4) {
             WallRow(places: Place.first, open: first(places), deeds: deeds(for: screen.piece),
-                    hasArrows: columnEdge == nil && !isHidden) { model.go(to: $0) }
+                    hasRoomForArrows: columnEdge == nil, hasArrows: !isHidden) { model.go(to: $0) }
         }
+        // Read after everything that stands above it, also after a page that lies below it.
+        .accessibilityElement(children: .contain)
+        .accessibilitySortPriority(-1)
         .at(places.row)
-        if let line { said(line, places) }
+        if isSaid, let line, let short = line.short { said(line, short, places) }
         if let place = model.way.last, let panel = places.panel {
             let piece = viewed.map { viewedPiece($0) }
             PlacePanel(store: store, place: place, piece: piece, line: line, deeds: deeds(for: piece), act: { act($0) },
                        back: { model.back() }, done: { model.goToWall() })
                 .at(panel)
-                .transition(arriving)
+                .transition(arriving(from: .bottom))
         }
     }
 
@@ -195,7 +218,7 @@ struct WallSurface: View {
                 .at(place)
                 .transition(isReduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.94)))
         }
-        if screen.isWaiting, !isLost {
+        if screen.isWaiting, !isLost, !isCovered(places) {
             RunningLine().at(places.running).transition(fading)
         }
     }
@@ -255,43 +278,56 @@ struct WallSurface: View {
     }
 
     /// The pages lie over each other, and each stays as it was left while another is in front.
-    @ViewBuilder private func pages(_ places: WallPlaces) -> some View {
+    @ViewBuilder private func pages(_ places: WallPlaces, hasMessage: Bool) -> some View {
         let open = way(places).enumerated().filter { $0.element.panel == nil }.map { OpenPage(at: $0.offset, place: $0.element) }
         let isShown = hasPage(places), isWhole = places.page == places.content
         let top: CGFloat = isWhole ? max(20, measure?.safe.top ?? 0) : 0
-        let foot: CGFloat = places.hasPlaceForPage ? 28 : max(0, places.page.maxY - places.row.minY + 8)
+        // Over a page that covers the window the capsule stands between the list and the row.
+        let isAboveCapsule = isWhole && hasMessage
+        let foot: CGFloat = places.hasPlaceForPage ? 28
+            : max(0, places.page.maxY - (isAboveCapsule ? places.message : places.row).minY + 8)
         let band: CGFloat = isWhole ? 130 : places.hasPlaceForPage ? 150 : 132
         let hasDone = !places.hasPlaceForPage || open.first?.place != .collection
         ForEach(open) { page in
             let isFront = isShown && page == open.last
             PlacePage(store: store, place: page.place, isWhole: isWhole, width: places.page.width,
-                      top: top, foot: foot, isFirst: page == open.first, hasButtons: columnEdge == nil, hasDone: hasDone, band: band,
+                      top: top, foot: foot, hasMessage: isAboveCapsule, isFront: isFront, isFirst: page == open.first,
+                      hasButtons: columnEdge == nil, hasDone: hasDone, band: band,
                       back: { model.back() }, done: { model.goToWall() })
                 .at(places.page)
                 .opacity(isFront ? 1 : 0)
+                .animation(isReduced ? Motion.words(true) : Motion.place(false), value: isFront)
                 .allowsHitTesting(isFront)
                 // Nothing of a page that lies below another is there, neither for VoiceOver nor for a test.
                 .accessibilityElement(children: isFront ? .contain : .ignore)
                 .accessibilityHidden(!isFront)
-                .transition(arriving)
+                // What lies deeper in a place comes from the right, as everywhere in iOS.
+                .transition(arriving(from: page == open.first ? .bottom : .trailing))
         }
     }
 
-    /// Over a page, where neither label nor capsule is to be seen. A panel says it by itself.
-    @ViewBuilder private func said(_ line: WallLine, _ places: WallPlaces) -> some View {
+    /// Whether something has to be said over a page, where neither label nor capsule is to be seen. A panel says it by itself.
+    private func hasMessage(_ line: WallLine?, _ places: WallPlaces) -> Bool {
+        guard line?.short != nil, places.panel == nil, hasPage(places) else { return false }
         let hasNoLabel = (places.label ?? places.list).map { isTaken($0, places) } ?? true
-        if places.panel == nil, hasPage(places), hasNoLabel || isCovered(places), let short = line.short {
-            GlassTogether(spacing: 4) {
-                WallCapsule(line: line, text: short) { act($0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .at(places.message)
-            .transition(fading)
+        guard hasNoLabel || isCovered(places) else { return false }
+        return way(places).last != .games || !WallWords.isSaidByGames(now, store.going) { key in
+            store.pieces[key].map { $0.isGame && !$0.holdsCartridges } == true
         }
+    }
+
+    private func said(_ line: WallLine, _ short: String, _ places: WallPlaces) -> some View {
+        GlassTogether(spacing: 4) {
+            WallCapsule(line: line, text: short) { act($0) }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .at(places.message)
+        .transition(fading)
     }
 
     private var fading: AnyTransition { .opacity.animation(Motion.words(isReduced)) }
-    private var arriving: AnyTransition {
-        isReduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .move(edge: .bottom))
+    private func arriving(from edge: Edge) -> AnyTransition {
+        // With "Reduce Motion" the change of place has no time of its own, so the light brings one along.
+        isReduced ? AnyTransition.opacity.animation(Motion.words(true)) : AnyTransition.opacity.combined(with: .move(edge: edge))
     }
 
     /// The Duo's column: from the top the way back, at the foot the two arrows.

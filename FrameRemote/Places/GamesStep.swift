@@ -86,7 +86,7 @@ enum GamesWords {
         case "unprobed": return "Not tried yet"
         case "nodemo": return "Shows only its title screen"
         case "fault": return "Left out after a fault"
-        case "nocore": return "This frame can't run it"
+        case "nocore": return "This frame can’t run it"
         case "off": return "Kept out"
         default: return nil
         }

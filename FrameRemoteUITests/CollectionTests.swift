@@ -106,6 +106,27 @@ final class CollectionTests: XCTestCase {
         take("storage-delete", app)
     }
 
+    /// What was deleted leaves its panel, and nothing goes without a question.
+    @MainActor
+    func testDeleteWhereItIsOpen() {
+        let app = start()
+        openStorage(app)
+        let stored = tile("Foggy field", app)
+        XCTAssertTrue(stored.waitForExistence(timeout: 20))
+        stored.tap()
+        let delete = app.buttons["piece.delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        // What has just opened is deaf for a moment.
+        pause(1)
+        delete.tap()
+        let yes = app.buttons.matching(NSPredicate(format: "label == 'Delete from the frame' AND identifier != 'piece.delete'")).firstMatch
+        XCTAssertTrue(yes.waitForExistence(timeout: 5))
+        pause(1)
+        take("piece-delete", app)
+        yes.tap()
+        waitUntil("the panel is closed, and the piece is gone", 10) { !delete.exists && !stored.exists }
+    }
+
     /// Hang now takes the place of Put back, and a double tap must not press both.
     @MainActor
     func testPutBackFromStorage() {
@@ -117,7 +138,8 @@ final class CollectionTests: XCTestCase {
         let back = app.buttons["piece.putBack"]
         XCTAssertTrue(back.waitForExistence(timeout: 10))
         pause(2)
-        XCTAssertFalse(app.buttons["piece.hang"].exists, "In Storage there is nothing else to be done with it")
+        XCTAssertFalse(app.buttons["piece.hang"].exists, "From Storage it first goes back to its galleries")
+        XCTAssertTrue(app.buttons["piece.delete"].exists)
         take("piece-stored", app)
         back.doubleTap()
         XCTAssertTrue(app.buttons["piece.hang"].waitForExistence(timeout: 10))
@@ -138,7 +160,7 @@ final class CollectionTests: XCTestCase {
         pause(3)
         take("piece", app)
         five.tap()
-        waitUntil("5 min are chosen", 10) { five.isSelected && app.staticTexts["piece.time.now"].label == "5 min" }
+        waitUntil("5 min are chosen", 10) { five.isSelected && !app.staticTexts["piece.time.now"].exists }
         take("piece-time", app)
         XCTAssertTrue(app.buttons["piece.gallery.\(hung)"].exists)
 
@@ -160,9 +182,9 @@ final class CollectionTests: XCTestCase {
         let app = start()
         try frame.set(#"{"gone": 90}"#)
         let line = app.staticTexts["wall.line"].firstMatch
-        waitUntil("the link is lost", 60) { line.exists && line.label.hasPrefix("Can't reach") }
+        waitUntil("the link is lost", 60) { line.exists && line.label.hasPrefix("Can’t reach") }
         app.buttons["gallery.\(other).hang"].tap()
-        waitUntil("it says what was not sent", 10) { line.label.contains("wasn't sent") }
+        waitUntil("it says what was not sent", 10) { line.label.contains("wasn’t sent") }
         take("collection-lost", app)
         XCTAssertFalse(app.buttons["gallery.\(other).wall"].exists)
     }

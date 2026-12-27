@@ -49,5 +49,5 @@ enum Words {
     static let back = "Back"
     static let unlock = "Unlock"
     static let turnOn = "Turn on"
-    static let silent = "Can't reach the frame"
+    static let silent = "Can’t reach the frame"
 }

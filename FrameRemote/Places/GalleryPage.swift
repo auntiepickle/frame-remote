@@ -88,12 +88,14 @@ private struct GalleryHead: View {
     @ViewBuilder private var words: some View {
         let isLarge = letters.isAccessibilitySize
         VStack(alignment: .leading, spacing: 0) {
-            Text(name)
+            Text(name.unbroken)
                 .font(Styles.title)
                 .lineLimit(isLarge ? 3 : 1)
                 .minimumScaleFactor(0.7)
+                .accessibilityLabel(name)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("page.title")
+                .readFirst()
             if isLarge {
                 counted
                 hang

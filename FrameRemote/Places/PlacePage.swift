@@ -10,6 +10,10 @@ struct PlacePage: View {
     /// Kept free above, for the clock, and below, for the row.
     let top: CGFloat
     let foot: CGFloat
+    /// A capsule stands above the row, and `foot` keeps its place free, too.
+    let hasMessage: Bool
+    /// No other page lies over it.
+    let isFront: Bool
     /// Nothing lies below it but the wall.
     let isFirst: Bool
     /// On the Duo the round buttons stand in iOS's column.
@@ -27,14 +31,16 @@ struct PlacePage: View {
     var body: some View {
         content
             .environment(\.isPageScrolled, $isScrolled)
+            // The page that is always open beside the wall is not one that has just come.
+            .environment(\.isPageRead, isFront && (hasDone || !isFirst))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .coordinateSpace(.named(PageTitle.space))
-            .overlay(alignment: .top) { if isWhole, !beginsWithPicture { upperShade } }
+            .overlay(alignment: .top) { if isWhole { if beginsWithPicture { pictureShade } else { upperShade } } }
             .overlay(alignment: .bottom) { if isWhole { lowerShade } }
             .overlay(alignment: .top) { if hasButtons { buttons } }
-            .overlay(alignment: .leading) { if isWhole, !isFirst { edge } }
             .background { if isWhole { Colors.ground } }
             .contentShape(.rect)
+            .onEdgeSwipe(isEnabled: isWhole && !isFirst, back)
             .accessibilityElement(children: .contain)
             .accessibilityAction(.escape) { if !isFirst { back() } else if hasDone { done() } }
     }
@@ -72,6 +78,9 @@ struct PlacePage: View {
         }
         .padding(.top, top + 4)
         .padding(.horizontal, isWhole ? 12 : 0)
+        // They are drawn over the list, and read before it.
+        .accessibilityElement(children: .contain)
+        .accessibilitySortPriority(1)
     }
 
     // MARK: Shades
@@ -86,6 +95,17 @@ struct PlacePage: View {
         .accessibilityHidden(true)
     }
 
+    /// The clock and the round buttons stand on a picture there, which may be a white one.
+    private var pictureShade: some View {
+        let height = top + 72
+        return LinearGradient(stops: [.init(color: GalleryShade.tone.opacity(0.6), location: 0),
+                                      .init(color: GalleryShade.tone.opacity(0.56), location: top / height),
+                                      .init(color: GalleryShade.tone.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private func shade(_ height: CGFloat, _ solid: CGFloat) -> some View {
         LinearGradient(stops: [.init(color: Colors.ground, location: 0), .init(color: Colors.ground, location: solid),
                                .init(color: Colors.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
@@ -93,20 +113,14 @@ struct PlacePage: View {
     }
 
     private var lowerShade: some View {
-        LinearGradient(stops: [.init(color: Colors.ground.opacity(0), location: 0),
-                               .init(color: Colors.ground.opacity(0.82), location: 0.58),
-                               .init(color: Colors.ground, location: 1)], startPoint: .top, endPoint: .bottom)
+        // Below a message the words of the list are gone already where its upper edge is, or they would stick out beside it.
+        let solid: CGFloat = hasMessage ? 30 / (foot + 30) : 0.58
+        return LinearGradient(stops: [.init(color: Colors.ground.opacity(0), location: 0),
+                                      .init(color: Colors.ground.opacity(0.82), location: solid),
+                                      .init(color: Colors.ground, location: 1)], startPoint: .top, endPoint: .bottom)
             .frame(height: foot + 30)
+            .animation(Motion.words(isReduced), value: hasMessage)
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    /// As everywhere in iOS: a finger from the left edge leads back.
-    private var edge: some View {
-        Color.clear
-            .frame(width: 16)
-            .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 24).onEnded { if $0.translation.width > 60 { back() } })
             .accessibilityHidden(true)
     }
 }
@@ -135,9 +149,35 @@ struct PageTitle: View {
             .padding(.trailing, room.trailing + 8)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("page.title")
+            .readFirst()
             // Only a yes or no, and it changes no place.
             .onGeometryChange(for: Bool.self) { $0.frame(in: .named(PageTitle.space)).minY < -20 } action: { isScrolled.wrappedValue = $0 }
     }
+}
+
+extension View {
+    /// VoiceOver begins here when the page or the panel has come, and again when the one over it is gone.
+    func readFirst() -> some View { modifier(ReadFirst()) }
+}
+
+private struct ReadFirst: ViewModifier {
+    @AccessibilityFocusState private var isRead: Bool
+    @Environment(\.isPageRead) private var isPageRead
+    @Environment(\.accessibilityVoiceOverEnabled) private var isSpoken
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityFocused($isRead)
+            .task(id: isPageRead) {
+                // Not before it stands in its place.
+                guard isPageRead, isSpoken, (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+                isRead = true
+            }
+    }
+}
+
+private struct PageRead: EnvironmentKey {
+    static let defaultValue = true
 }
 
 private struct PageScrolled: EnvironmentKey {
@@ -145,6 +185,12 @@ private struct PageScrolled: EnvironmentKey {
 }
 
 private extension EnvironmentValues {
+    /// It is in front, and somebody has opened it. A panel always is.
+    var isPageRead: Bool {
+        get { self[PageRead.self] }
+        set { self[PageRead.self] = newValue }
+    }
+
     var isPageScrolled: Binding<Bool> {
         get { self[PageScrolled.self] }
         set { self[PageScrolled.self] = newValue }

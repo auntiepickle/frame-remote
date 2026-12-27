@@ -29,7 +29,7 @@ struct FindPlaces: Equatable {
     var isWithoutTitle = false
 
     static let gap: CGFloat = 10
-    static let main: CGFloat = 50, quiet: CGFloat = 44, field: CGFloat = 54
+    static let main: CGFloat = 50, quiet: CGFloat = 44, field: CGFloat = 50
     static let keyGap: CGFloat = 8
     private static let both = main + gap + quiet
 

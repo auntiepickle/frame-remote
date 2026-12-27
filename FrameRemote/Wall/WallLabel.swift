@@ -37,11 +37,12 @@ struct WallLabel: View {
 
     private func name(_ piece: WallPiece) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(piece.title)
+            Text(piece.title.unbroken)
                 .font(Styles.title)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.leading)
+                .accessibilityLabel(piece.title)
             if !piece.second.isEmpty {
                 HStack(spacing: 6) {
                     Text(piece.second).font(Styles.second).lineLimit(1)
@@ -69,13 +70,7 @@ struct WallDetails: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        // Words that go on below are seen to do so.
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
-            }
-        }
+        .fadesBelow()
         .animation(Motion.words(isReduced), value: piece.key)
     }
 }

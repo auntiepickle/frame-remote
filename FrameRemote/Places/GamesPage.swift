@@ -47,7 +47,8 @@ struct GamesPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentMargins(.bottom, room.foot, for: .scrollContent)
-        .readsLists(store, $reading)
+        .refreshable { [arcade, store] in await arcade.refresh(store) }
+        .readsLists(store, $reading, isPulled: false)
         .task(id: Wish(isFresh: isFresh, hasCabinet: hasCabinet, tries: arcade.tries)) {
             if isFresh, hasCabinet { await arcade.read(store) }
         }
@@ -198,9 +199,10 @@ private struct GamesSign: View {
     let step: GamesStep
     let name: String
     let link: LinkState
-    /// Below a picture and as wide as that: there is no room for a symbol.
+    /// Below a picture, and as wide as that.
     var isNarrow = false
     let play: () -> Void
+    @Environment(\.dynamicTypeSize) private var letters
     @Environment(\.accessibilityReduceMotion) private var isReduced
 
     var body: some View {
@@ -230,15 +232,17 @@ private struct GamesSign: View {
                     .accessibilityIdentifier("game.\(name).wall")
             }
         }
-        .font(isNarrow ? Styles.small : Styles.second.weight(.semibold))
+        .font(Styles.second.weight(.semibold))
         .animation(Motion.words(isReduced), value: step)
     }
 
     private func key(_ title: String) -> some View {
-        HStack(spacing: 7) {
-            if !isNarrow { Image(systemName: Symbols.play).imageScale(.small).accessibilityHidden(true) }
-            // "Turn on and play" takes two lines below a picture.
-            Text(title).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center)
+        // Larger letters get a second line rather than losing the end of the word.
+        let isLarge = isNarrow ? letters > .large : letters.isAccessibilitySize
+        return HStack(spacing: isNarrow ? 5 : 7) {
+            // "Turn on and play" needs all of the width below a picture.
+            if !isNarrow || title == Words.play { Image(systemName: Symbols.play).imageScale(.small).accessibilityHidden(true) }
+            Text(title).lineLimit(isLarge ? 2 : 1).minimumScaleFactor(isNarrow ? 0.75 : 0.8).multilineTextAlignment(.center)
         }
         .foregroundStyle(Colors.ink)
         .padding(.horizontal, isNarrow ? 6 : 15)

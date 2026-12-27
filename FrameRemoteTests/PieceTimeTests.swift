@@ -34,10 +34,11 @@ final class PieceTimeTests: XCTestCase {
 
     func testItsOwnTimeGoesFirst() {
         let wall = made(["Shores"])
-        XCTAssertEqual(PieceTime.now("b", picture("b", Hold(seconds: 300)), nil, wall), "5 min")
+        XCTAssertNil(PieceTime.now("b", picture("b", Hold(seconds: 300)), nil, wall), "The chosen field says it")
+        XCTAssertEqual(PieceTime.now("b", picture("b", Hold(seconds: 600)), nil, wall), "10 min", "No field does")
         XCTAssertEqual(PieceTime.now("b", scene("b", Hold(loops: 2)), nil, wall), "2 loops", "Set elsewhere, and not offered here")
         let current = FrameState.Current(key: "b", hold: Hold(seconds: 900))
-        XCTAssertEqual(PieceTime.now("b", picture("b"), current, wall), "15 min", "The state is newer than the list")
+        XCTAssertNil(PieceTime.now("b", picture("b"), current, wall), "The state is newer than the list")
         XCTAssertEqual(PieceTime.own(picture("b"), current), Hold(seconds: 900))
     }
 

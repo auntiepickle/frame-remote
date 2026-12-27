@@ -16,10 +16,11 @@ enum Mark: Hashable {
     }
 
     /// Whether a later change with this mark leaves nothing of an earlier one with that. "More of this" and "Less of this" are
-    /// one choice: the frame takes the one back when it gets the other.
+    /// one choice: the frame takes the one back when it gets the other. So are a brightness and the automatic.
     fileprivate func replaces(_ other: Mark) -> Bool {
         switch (self, other) {
         case (.heart(let key), .less(let otherKey)), (.less(let key), .heart(let otherKey)): return key == otherKey
+        case (.brightness, .automatic), (.automatic, .brightness): return true
         default: return self == other
         }
     }

@@ -17,7 +17,8 @@ struct FramePanel: View {
                 .pale(store.link)
             }
             if let level = has.brightness {
-                FrameBrightness(level: level, isAutomatic: has.isAutomatic == true) { store.setBrightness($0) }
+                FrameBrightness(level: level, isAutomatic: has.isAutomatic == true,
+                                automatic: has.isAutomatic == nil ? nil : { store.setAutomatic(true) }) { store.setBrightness($0) }
                     .pale(store.link)
                     .padding(.top, 2)
             }
@@ -30,12 +31,14 @@ struct FramePanel: View {
 
     @ViewBuilder private func dark(_ reading: NightHours.Reading, _ night: NightWork) -> some View {
         if reading == .byHand {
-            FrameFact(title: NightWork.name, value: "Set by hand on the website").accessibilityIdentifier("night.byHand")
+            FrameFact(title: NightWork.name, value: "Set by hand on the website",
+                      website: ConnectionWords.website(store.record, store.address))
+                .accessibilityIdentifier("night.byHand")
         } else {
             let isOff = reading == .off
             FrameSwitch(NightWork.name, id: "night.switch", isOn: !isOff) { night.turn($0, store) }.pale(store.link)
             // They keep their place while they do not count, and say what a tap on the switch would bring back.
-            NightTimes(hours: night.hours(store)) { night.set($0, store) }
+            NightTimes(store: store, night: night)
                 .disabled(isOff)
                 .pale(isOff ? .fresh : store.link)
         }

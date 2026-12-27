@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // What iOS has only since a version after 17, in one place, each with what the app does without it. Nothing else in the app asks
 // for a version. The bars are drawn from plain data (`BarItem`), because a toolbar's builder takes "if #available" only since iOS
@@ -38,6 +39,55 @@ extension View {
     func bars(_ items: [BarItem], more: [BarItem] = []) -> some View { modifier(Bars(items: items, more: more)) }
 }
 
+extension View {
+    /// As everywhere in iOS: a finger from the left edge leads back. What lies there can still be tapped.
+    func onEdgeSwipe(isEnabled: Bool, _ act: @escaping () -> Void) -> some View { modifier(EdgeSwipe(isEnabled: isEnabled, act: act)) }
+}
+
+private struct EdgeSwipe: ViewModifier {
+    let isEnabled: Bool
+    let act: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.gesture(EdgePan(isEnabled: isEnabled, act: act))
+        } else {
+            // A drag beside the page's own gestures would press the picture under the finger as well, so a narrow strip takes the touch.
+            content.overlay(alignment: .leading) {
+                if isEnabled {
+                    Color.clear
+                        .frame(width: 16)
+                        .contentShape(.rect)
+                        .gesture(DragGesture(minimumDistance: 24).onEnded { if $0.translation.width > 60 { act() } })
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+}
+
+/// iOS's own: once it has begun, a button below the finger is no longer pressed.
+@available(iOS 18.0, *)
+private struct EdgePan: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let act: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let pan = UIScreenEdgePanGestureRecognizer()
+        pan.edges = .left
+        pan.isEnabled = isEnabled
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        if recognizer.state == .ended, recognizer.translation(in: recognizer.view).x > 60 { act() }
+    }
+}
+
 private struct Bars: ViewModifier {
     let items: [BarItem]
     let more: [BarItem]
@@ -68,10 +118,12 @@ private struct BarButton: View {
         // Only a plain button or menu with a title and a symbol: iOS leaves any other view lying across.
         if item.choices.isEmpty {
             Button(item.title, systemImage: item.isOn ? item.symbol + ".fill" : item.symbol, action: item.act)
+                .fontWeight(.bold)
                 .disabled(!item.isEnabled)
                 .accessibilityAddTraits(item.isOn ? .isSelected : [])
         } else {
             Menu(item.title, systemImage: item.symbol) { MoreItems(items: item.choices) }
+                .fontWeight(.bold)
                 .disabled(!item.isEnabled)
         }
     }

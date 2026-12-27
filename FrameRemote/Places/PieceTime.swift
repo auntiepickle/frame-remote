@@ -24,10 +24,13 @@ enum PieceTime {
         return hold == Hold() ? nil : hold
     }
 
-    /// What holds now. nil: the app cannot know it.
+    /// What holds now. nil: the app cannot know it, or the chosen field says it already.
     /// `current`: only if this is the piece that hangs.
     static func now(_ key: PieceKey, _ piece: Piece?, _ current: FrameState.Current?, _ wall: CollectionWall) -> String? {
-        if let set = own(piece, current) { return text(set) }
+        if let set = own(piece, current) {
+            let isGame = piece?.isGame == true || current?.isGame == true
+            return choices(isGame: isGame).contains { $0.hold == set } ? nil : text(set)
+        }
         if isDrawn(piece) {
             // It can bring a time along that goes before the gallery's, and the frame tells that only of the one that hangs.
             guard let current else { return nil }

@@ -62,11 +62,11 @@ final class FrameHasTests: XCTestCase {
 
     /// The line on the wall and in a panel cuts the store's words at these places.
     func testTheWordsAreTheStores() {
-        XCTAssertEqual(FrameTrouble.text("Off at night", .noAnswer), "“Off at night” wasn't sent. Can't reach the frame.")
+        XCTAssertEqual(FrameTrouble.text("Off at night", .noAnswer), "“Off at night” wasn’t sent. Can’t reach the frame.")
         let failure = FrameTrouble.text("Off at night", .noAnswer)
         let since = Date(timeIntervalSince1970: 0)
         let line = WallWords.line(WallNow(link: .silent(since: since), failure: failure, failureButton: "Try again"))
-        XCTAssertEqual(line?.short, "“Off at night” wasn't sent.")
+        XCTAssertEqual(line?.short, "“Off at night” wasn’t sent")
         XCTAssertEqual(line?.act, .failure)
 
         XCTAssertEqual(FrameTrouble.text("Off at night", .refused(status: 400, message: "Not like this.")), "Not like this.")

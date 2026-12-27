@@ -39,7 +39,7 @@ struct GalleryDeeds {
         let wasInSight = hangs && !store.isScreenOff, key = piece.key
         store.takeDown(key)
         guard store.isWaiting(.takenDown(key)) else { return }
-        let text = "Taken down. It's in \(Words.storage)."
+        let text = "Taken down. It’s in \(Words.storage)."
         store.notice = Notice(text: text, button: Words.putBack, seconds: 15) { [weak store = self.store] in
             store?.putBack(key, onTheWall: wasInSight)
         }
@@ -51,6 +51,6 @@ struct GalleryDeeds {
 
     nonisolated static func answer(isLess: Bool, isInOrder: Bool) -> String {
         if isInOrder { return "The wall plays in order; this changes nothing now." }
-        return isLess ? "You'll see this half as often." : "You'll see this as often as the others."
+        return isLess ? "You’ll see this half as often." : "You’ll see this as often as the others."
     }
 }

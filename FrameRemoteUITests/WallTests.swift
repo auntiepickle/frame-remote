@@ -86,7 +86,7 @@ final class WallTests: XCTestCase {
         take("wall-lost", app)
 
         button("action.next", or: "Next", app).tap()
-        waitUntil("it says what was not sent", 10) { app.staticTexts["wall.line"].label.contains("wasn't sent") }
+        waitUntil("it says what was not sent", 10) { app.staticTexts["wall.line"].label.contains("wasn’t sent") }
         try frame.set(#"{"reset": true}"#)
         waitUntil("the frame is there again", 45) { !again.exists }
     }

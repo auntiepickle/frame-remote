@@ -114,11 +114,11 @@ final class WallWordsTests: XCTestCase {
 
     func testTheScreenIsOff() throws {
         var dark = moment(try state(#"{"media":{"screenOn":false,"rotationAssets":4},"pixel":{"active":true}}"#))
-        XCTAssertEqual(WallWords.line(dark), WallLine(text: "The frame's screen is off."), "The note is not to be seen")
+        XCTAssertEqual(WallWords.line(dark), WallLine(text: "The frame’s screen is off."), "The note is not to be seen")
         dark.darkUntil = date.addingTimeInterval(3600)
         XCTAssertEqual(WallWords.line(dark)?.text, "Off until \(clock(3600)).")
         dark.date = date.addingTimeInterval(3601)
-        XCTAssertEqual(WallWords.line(dark)?.text, "The frame's screen is off.", "It is still off, for another reason")
+        XCTAssertEqual(WallWords.line(dark)?.text, "The frame’s screen is off.", "It is still off, for another reason")
     }
 
     func testNothingHangs() throws {
@@ -140,9 +140,10 @@ final class WallWordsTests: XCTestCase {
         XCTAssertEqual(text(.gettingReady(progress: 0.4, remaining: nil, soFar: 9)), "Getting it ready, 40%")
         XCTAssertEqual(text(.gettingReady(progress: nil, remaining: nil, soFar: 12)), "Getting it ready, 12 sec so far")
         XCTAssertEqual(text(.gettingReady(progress: nil, remaining: nil, soFar: 2)), "Getting it ready")
-        XCTAssertEqual(text(.failed("The file is damaged")), "Can't show Paper waves. The file is damaged.")
-        XCTAssertEqual(text(.failed("")), "Can't show Paper waves.")
-        XCTAssertEqual(text(.failed(""), nil), "Can't show it.")
+        XCTAssertEqual(text(.failed("The file is damaged")), "Can’t show Paper waves. The file is damaged.")
+        XCTAssertEqual(text(.failed("")), "Can’t show Paper waves.")
+        XCTAssertEqual(text(.failed(""), nil), "Can’t show it.")
+        XCTAssertEqual(WallWords.line(now)?.short, "Can’t show it", "The capsule needs no period")
         XCTAssertEqual(WallWords.line(now)?.mark, WallLine.Mark.none, "Nothing is on its way any more")
         now.hasArrived = true
         now.going = nil
@@ -152,15 +153,15 @@ final class WallWordsTests: XCTestCase {
     func testTheAnswerToATap() throws {
         var now = moment(try recorded("state-by-hand"))
         now.answer = WallAnswer(kind: .less)
-        XCTAssertEqual(WallWords.line(now)?.text, "You'll see this half as often.")
+        XCTAssertEqual(WallWords.line(now)?.text, "You’ll see this half as often.")
         now.answer = WallAnswer(kind: .more)
-        XCTAssertEqual(WallWords.line(now)?.text, "You'll see this more often.")
+        XCTAssertEqual(WallWords.line(now)?.text, "You’ll see this more often.")
         now.state?.media?.playlist?.shuffleMode = "off"
         XCTAssertEqual(WallWords.line(now)?.text, "The wall plays in order; this changes nothing now.")
 
         now.answer = WallAnswer(kind: .takenDown(WallPiece(key: "a", title: "Pool")))
         now.going = Going(key: nil, title: nil, step: .onItsWay)
-        XCTAssertEqual(WallWords.line(now), WallLine(text: "Taken down. It's in Storage.", short: "Taken down", mark: .wait,
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "Taken down. It’s in Storage.", short: "Taken down", mark: .wait,
                                                      button: "Put back", spoken: "Put back Pool", act: .putBack("a")))
         now.going = nil
         now.answer?.isNew = false
@@ -173,7 +174,7 @@ final class WallWordsTests: XCTestCase {
         var now = moment(try recorded("state-by-hand"))
         now.state?.media?.screenOn = false
         now.answer = WallAnswer(kind: .screenOff)
-        XCTAssertEqual(WallWords.line(now), WallLine(text: "The frame's screen is off.", short: "The screen is off", button: "Turn on",
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "The frame’s screen is off.", short: "The screen is off", button: "Turn on",
                                                      act: .turnOn))
         now.darkUntil = date.addingTimeInterval(3600)
         XCTAssertEqual(WallWords.line(now)?.text, "Off until \(clock(3600)).")
@@ -189,17 +190,48 @@ final class WallWordsTests: XCTestCase {
         XCTAssertEqual(WallWords.line(now)?.short, "Tap the picture to see all of it")
     }
 
+    /// On the page of the games nothing is said twice.
+    func testWhatAGameSaysByItself() throws {
+        var now = moment(try recorded("state-building"))
+        func isSaid(_ key: PieceKey?, _ title: String?, _ step: Going.Step) -> Bool {
+            let going = Going(key: key, title: title, step: step)
+            now.going = going
+            return WallWords.isSaidByGames(now, going) { $0 == "marbles" }
+        }
+        XCTAssertTrue(isSaid(nil, "Moss Runner", .asking))
+        XCTAssertTrue(isSaid(nil, "Moss Runner", .failed("No fuse")), "Its row says why")
+        XCTAssertTrue(isSaid("marbles", "Marbles", .onItsWay))
+        XCTAssertFalse(isSaid("marbles", "Marbles", .failed("No")), "Beside it stands only the button again")
+        XCTAssertFalse(isSaid("a", "Pool", .onItsWay), "Not a game")
+        XCTAssertFalse(isSaid(nil, nil, .asking), "Previous")
+
+        now.failure = "“Play on frame” wasn't sent."
+        XCTAssertFalse(isSaid(nil, "Moss Runner", .asking))
+        now.failure = nil
+        now.link = .silent(since: date)
+        XCTAssertFalse(isSaid(nil, "Moss Runner", .noAnswer))
+
+        // It hangs since a moment ago.
+        now = moment(try recorded("state-game"))
+        now.hasArrived = true
+        XCTAssertTrue(WallWords.isSaidByGames(now, nil) { _ in false })
+        now.state?.media?.current = FrameState.Current(key: "a")
+        XCTAssertFalse(WallWords.isSaidByGames(now, nil) { _ in false })
+        now.hasArrived = false
+        XCTAssertFalse(WallWords.isSaidByGames(now, nil) { _ in false })
+    }
+
     // MARK: The link
 
     func testTheFrameIsSilent() throws {
         var now = moment(try recorded("state-game"))
         now.link = .silent(since: date.addingTimeInterval(-60))
         now.going = Going(key: "a", title: "Pool", step: .noAnswer)
-        XCTAssertEqual(WallWords.line(now), WallLine(text: "Can't reach the frame. Last seen \(clock(-60)).",
-                                                     short: "Can't reach the frame", mark: .lost, button: "Try again", act: .tryAgain))
-        now.failure = "“Next” wasn't sent. Can't reach the frame. Last seen 9:20 PM."
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "Can’t reach the frame. Last seen \(clock(-60)).",
+                                                     short: "Can’t reach the frame", mark: .lost, button: "Try again", act: .tryAgain))
+        now.failure = "“Next” wasn’t sent. Can’t reach the frame. Last seen 9:20 PM."
         now.failureButton = "Try again"
-        XCTAssertEqual(WallWords.line(now), WallLine(text: "“Next” wasn't sent. Can't reach the frame.", short: "“Next” wasn't sent.",
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "“Next” wasn’t sent. Can’t reach the frame.", short: "“Next” wasn’t sent",
                                                      mark: .lost, button: "Try again", act: .failure))
         now.isTrying = true
         XCTAssertEqual(WallWords.line(now), WallLine(text: "Looking for the frame…", short: "Looking for the frame…", mark: .wait))
@@ -226,10 +258,11 @@ final class WallWordsTests: XCTestCase {
     func testAFailure() throws {
         var now = moment(try recorded("state-game"))
         now.failure = "The frame did not do it."
-        XCTAssertEqual(WallWords.line(now), WallLine(text: "The frame did not do it.", short: "The frame did not do it."))
-        now.failure = "“More often” wasn't sent. The frame is busy."
+        XCTAssertEqual(WallWords.line(now), WallLine(text: "The frame did not do it.", short: "The frame did not do it"))
+        now.failure = "“More often” wasn’t sent. The frame is busy."
         now.failureButton = "Try again"
         XCTAssertEqual(WallWords.line(now)?.act, .failure)
+        XCTAssertEqual(WallWords.line(now)?.short, now.failure, "Two sentences keep their periods")
     }
 
     // MARK: The dark hours
