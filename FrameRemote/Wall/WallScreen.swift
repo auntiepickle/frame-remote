@@ -99,7 +99,8 @@ final class WallScreen {
                 if Task.isCancelled { return }
                 // The first one is simply there.
                 withAnimation(piece == nil ? nil : Motion.place(isReduced)) {
-                    if lookedAt == nil || coming?.key != lookedAt { letGo() }
+                    // Also when this very one hangs now, and there was no picture of it to grow into the wall.
+                    if lookedAt == nil || coming?.key != lookedAt || coming?.key == new.key { letGo() }
                     isWaiting = false
                     show(new, first.map { next($0.image, new.key) }, wanted)
                 }
@@ -210,7 +211,10 @@ final class WallScreen {
             if isOver || key != nil { withAnimation(Motion.words(isReduced)) { letGo() } }
             return
         }
-        let new = WallWords.piece(key, title: isAwaitedOne ? going?.title : nil, known)
+        let title = isAwaitedOne ? going?.title : nil
+        var new = WallWords.piece(key, title: title, known)
+        // Deleted meanwhile: it keeps the name that it had.
+        if known == nil, title == nil, let coming, coming.key == key { new = coming }
         if coming?.key != key {
             withAnimation(Motion.words(isReduced)) {
                 letGo()

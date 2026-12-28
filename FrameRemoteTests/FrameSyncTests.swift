@@ -90,7 +90,7 @@ final class FrameSyncTests: XCTestCase {
         XCTAssertNil(sync.at)
         await run(sync)
         XCTAssertEqual(stage.log, ["state", "lists", "pack", "one 3", "sight", "tidy"])
-        XCTAssertEqual(sync.moment, .done(2, waiting: 0), "Of the third one the frame says that it has none")
+        XCTAssertEqual(sync.moment, .done(2, making: 0, more: 0), "Of the third one the frame says that it has none")
         XCTAssertNotNil(sync.at)
         XCTAssertEqual(stage.isHeld, [true, false])
         XCTAssertEqual(stage.said, ["Syncing", "2 new pictures"])
@@ -102,7 +102,7 @@ final class FrameSyncTests: XCTestCase {
         let sync = stage.makeSync()
         await run(sync)
         XCTAssertEqual(stage.log, ["state", "lists", "pack", "sight", "tidy"])
-        XCTAssertEqual(sync.moment, .done(0, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(0, making: 0, more: 0))
         XCTAssertEqual(stage.said.last, "Up to date")
         XCTAssertNotNil(sync.at)
         sync.stop()
@@ -116,7 +116,7 @@ final class FrameSyncTests: XCTestCase {
         let sync = stage.makeSync()
         await run(sync)
         XCTAssertEqual(stage.log, ["state", "lists", "pack", "one 7", "one 2", "one 1", "sight", "tidy"], "The newest first")
-        XCTAssertEqual(sync.moment, .done(2, waiting: 1))
+        XCTAssertEqual(sync.moment, .done(2, making: 1, more: 0))
         XCTAssertEqual(stage.said.last, "2 new pictures, 1 still being made")
         XCTAssertNil(sync.at, "It is not up to date")
         sync.stop()
@@ -132,11 +132,13 @@ final class FrameSyncTests: XCTestCase {
         stage.onPause = { [stage] seconds in
             guard seconds == FrameSync.Seconds.look else { return }
             looks.value += 1
+            stage.date += seconds
             stage.missing = looks.value < 3 ? [3] : []
         }
-        let sync = stage.makeSync()
+        let sync = stage.makeSync(), begun = stage.date
         sync.start()
         await until { sync.moment == .rest && sync.at != nil }
+        XCTAssertEqual(sync.at, begun, "The frame was asked then, and not since")
         XCTAssertEqual(looks.value, 3)
         XCTAssertEqual(stage.log.filter { $0 == "state" }.count, 1)
         sync.stop()
@@ -149,10 +151,10 @@ final class FrameSyncTests: XCTestCase {
         stage.singles = [4: .beingMade]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(0, waiting: 1))
+        XCTAssertEqual(sync.moment, .done(0, making: 1, more: 0))
         stage.date += FrameSync.Seconds.making + 1
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(0, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(0, making: 0, more: 0))
         XCTAssertNotNil(sync.at)
         sync.stop()
     }
@@ -164,7 +166,7 @@ final class FrameSyncTests: XCTestCase {
         let sync = stage.makeSync()
         await run(sync)
         XCTAssertEqual(stage.log.filter { $0.hasPrefix("one") }.count, FrameSync.Seconds.most)
-        XCTAssertEqual(sync.moment, .done(20, waiting: 30))
+        XCTAssertEqual(sync.moment, .done(20, making: 0, more: 30))
         sync.stop()
     }
 
@@ -175,7 +177,7 @@ final class FrameSyncTests: XCTestCase {
         stage.onOne = { [stage] in stage.date += FrameSync.Seconds.singles - 5 }
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(2, waiting: 1))
+        XCTAssertEqual(sync.moment, .done(2, making: 0, more: 1))
         sync.stop()
     }
 
@@ -185,7 +187,7 @@ final class FrameSyncTests: XCTestCase {
         stage.gone = [2]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(1, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(1, making: 0, more: 0))
         sync.stop()
     }
 
@@ -195,7 +197,7 @@ final class FrameSyncTests: XCTestCase {
         stage.hasNewPack = false
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(nil, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(nil, making: 0, more: 0))
         XCTAssertEqual(stage.said.last, "Synced")
         XCTAssertNotNil(sync.at)
         sync.stop()
@@ -239,7 +241,7 @@ final class FrameSyncTests: XCTestCase {
         await run(sync)
         XCTAssertTrue(wasBroken.value)
         XCTAssertEqual(stage.log, ["state", "lists", "pack", "again", "state", "lists", "pack", "sight", "tidy"])
-        XCTAssertEqual(sync.moment, .done(3, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(3, making: 0, more: 0))
         XCTAssertEqual(stage.said, ["Syncing", SyncWords.broken, "3 new pictures"])
         sync.stop()
     }
@@ -249,7 +251,7 @@ final class FrameSyncTests: XCTestCase {
         stage.packTries = [PackInTheMaking(after: 7)]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(1, waiting: 0))
+        XCTAssertEqual(sync.moment, .done(1, making: 0, more: 0))
         XCTAssertEqual(stage.pauses, [7])
         sync.stop()
     }
@@ -260,7 +262,7 @@ final class FrameSyncTests: XCTestCase {
         stage.packTries = Array(repeating: PackInTheMaking(after: 15), count: 9)
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(1, waiting: 1), "What it has already comes by itself")
+        XCTAssertEqual(sync.moment, .done(1, making: 1, more: 0), "What it has already comes by itself")
         XCTAssertEqual(stage.pauses, [15, 15])
         XCTAssertNil(sync.at, "It is not up to date")
         sync.stop()
@@ -314,10 +316,15 @@ final class FrameSyncTests: XCTestCase {
                         "Synced 59 minutes ago", "Synced 1 hour ago", "Synced 2 hours ago", "Synced 1 day ago", "Synced 2 days ago"])
         XCTAssertEqual(SyncWords.line(.getting(24), at: nil, now: now), "Getting 24 new pictures")
         XCTAssertEqual(SyncWords.line(.getting(1), at: nil, now: now), "Getting 1 new picture")
-        func done(_ count: Int?, _ waiting: Int) -> String { SyncWords.line(.done(count, waiting: waiting), at: nil, now: now) }
-        XCTAssertEqual([done(0, 0), done(1, 0), done(2, 0), done(1, 1), done(0, 1), done(0, 3), done(nil, 0)],
-                       ["Up to date", "1 new picture", "2 new pictures", "1 new picture, 1 still being made",
-                        "1 picture is still being made", "3 pictures are still being made", "Synced"])
+        func done(_ count: Int?, _ making: Int = 0, _ more: Int = 0) -> String {
+            SyncWords.line(.done(count, making: making, more: more), at: nil, now: now)
+        }
+        XCTAssertEqual([done(0), done(1), done(2), done(nil), done(1, 1), done(0, 1), done(0, 3)],
+                       ["Up to date", "1 new picture", "2 new pictures", "Synced", "1 new picture, 1 still being made",
+                        "1 picture still being made", "3 pictures still being made"])
+        XCTAssertEqual([done(20, 0, 30), done(20, 2, 30), done(0, 2, 30), done(0, 0, 1)],
+                       ["20 new pictures, 30 more to come", "20 new pictures, 2 still being made, 30 more to come",
+                        "2 pictures still being made, 30 more to come", "1 picture still to come"])
         XCTAssertFalse(SyncWords.line(.rest, at: nil, now: now).isEmpty)
     }
 

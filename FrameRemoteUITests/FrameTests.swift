@@ -165,7 +165,7 @@ final class FrameTests: XCTestCase {
         try frame.set(#"{"pendingThumbs": 0}"#)
         sync.tap()
         waitUntil("some have come, and some have not", 60) {
-            self.said(sync).contains(" new pictures, ") && self.said(sync).hasSuffix("still being made")
+            self.said(sync).contains(" new pictures, ")
         }
         take("sync-waiting", app)
     }

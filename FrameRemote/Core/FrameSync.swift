@@ -115,9 +115,9 @@ final class FrameSync {
         case getting(Int)
         /// The link broke. It goes on when the frame answers again.
         case broken
-        /// So many new ones have come, and so many the frame is still making: those come by themselves. nil: the frame was asked, and more
-        /// nobody knows.
-        case done(Int?, waiting: Int)
+        /// So many new ones have come. nil: the frame was asked, and more nobody knows. `making`: so many the frame is still making, as it
+        /// said; `more`: so many have not been asked for yet. Both come by themselves.
+        case done(Int?, making: Int, more: Int)
         /// nil: nobody can say why.
         case failed(FrameError?)
     }
@@ -161,6 +161,10 @@ final class FrameSync {
     @ObservationIgnored private var wanted: Set<PicturePack.Name> = []
     /// The frame says that there is no picture of these.
     @ObservationIgnored private var without: Set<PicturePack.Name> = []
+    /// The frame says that it is making these.
+    @ObservationIgnored private var made: Set<PicturePack.Name> = []
+    /// When this run has read the lists: what came to the frame later nobody has asked for.
+    @ObservationIgnored private var askedAt: Date?
     /// Since when a piece is known to be without its picture.
     @ObservationIgnored private var since: [PicturePack.Name: Date]
     private nonisolated static let name = "synced", waits = "syncWaits"
@@ -188,6 +192,8 @@ final class FrameSync {
         trouble = nil
         wanted = []
         without = []
+        made = []
+        askedAt = nil
         seconds = 0
         source.announce("Syncing")
         source.holdOthers(true)
@@ -220,8 +226,9 @@ final class FrameSync {
     }
 
     /// Everything has come in another way: with the first wait.
-    func isUpToDate() {
-        let date = now()
+    func isUpToDate() { isUpToDate(since: now()) }
+
+    private func isUpToDate(since date: Date) {
         at = date
         if let kept { Task.detached { kept.write(date, etag: nil, FrameSync.name) } }
     }
@@ -233,7 +240,7 @@ final class FrameSync {
             do {
                 let result = try await once()
                 try Task.checkCancellation()
-                if case .done(_, waiting: 0) = result { isUpToDate() }
+                if case .done(_, making: 0, more: 0) = result { isUpToDate(since: askedAt ?? now()) }
                 return end(result)
             } catch {
                 if Task.isCancelled { return }
@@ -262,7 +269,9 @@ final class FrameSync {
 
     private func once() async throws -> Moment {
         try await source.readState()
+        let date = now()
         try await source.readLists()
+        askedAt = date
         hasLists = true
         trouble = nil
         // Not before: a frame that answers now and then would make the line flicker.
@@ -277,8 +286,8 @@ final class FrameSync {
         let left = await source.missing(), stillThere = await source.present(wanted)
         try Task.checkCancellation()
         await source.tidy()
-        guard let left else { return .done(nil, waiting: 0) }
-        return .done(stillThere.subtracting(left).count, waiting: waited(left).count)
+        guard let left else { return .done(nil, making: 0, more: 0) }
+        return done(stillThere.subtracting(left).count, left)
     }
 
     /// One after the other, the newest first.
@@ -289,13 +298,18 @@ final class FrameSync {
             try Task.checkCancellation()
             switch try await source.one(piece) {
             case .came: getting(names.count)
-            case .beingMade: break
+            case .beingMade: made.insert(piece.name)
             case .unknown: without.insert(piece.name)
             }
         }
     }
 
-    /// Those of them that the frame is still making. One that lacks its picture for an hour will not get it.
+    private func done(_ count: Int, _ left: Set<PicturePack.Name>) -> Moment {
+        let waiting = waited(left), making = waiting.intersection(made).count
+        return .done(count, making: making, more: waiting.count - making)
+    }
+
+    /// Those of them that are still to come. One that lacks its picture for an hour will not get it.
     private func waited(_ left: Set<PicturePack.Name>) -> Set<PicturePack.Name> {
         let date = now(), before = since
         since = Dictionary(uniqueKeysWithValues: left.map { ($0, before[$0] ?? date) })
@@ -352,7 +366,7 @@ final class FrameSync {
 
     /// The result stands there once, and then when that was. While the frame is still making some, that is what stands there.
     private func letGo() {
-        if case .done(_, let waiting) = moment, waiting > 0 { return lookLater() }
+        if case .done(_, let making, let more) = moment, making + more > 0 { return lookLater() }
         after = Task { [weak self, pause] in
             guard (try? await pause(.seconds(Seconds.result))) != nil, let self, !Task.isCancelled, !self.isRunning else { return }
             self.moment = .rest
@@ -364,13 +378,14 @@ final class FrameSync {
             while (try? await pause(.seconds(Seconds.look))) != nil, let self, !Task.isCancelled, !self.isRunning {
                 let left = await self.source.missing() ?? []
                 guard !Task.isCancelled, !self.isRunning else { return }
-                let waiting = self.waited(left).count
-                guard waiting > 0 else {
-                    self.isUpToDate()
+                let new = self.done(0, left)
+                if new == .done(0, making: 0, more: 0) {
+                    // The frame has not been asked again.
+                    self.isUpToDate(since: self.askedAt ?? self.now())
                     self.moment = .rest
                     return
                 }
-                if self.moment != .done(0, waiting: waiting) { self.moment = .done(0, waiting: waiting) }
+                if self.moment != new { self.moment = new }
             }
         }
     }
@@ -394,11 +409,9 @@ enum SyncWords {
         case .asking: return "Asking the frame…"
         case .getting(let count): return "Getting \(pictures(count))"
         case .broken: return broken
-        case .done(let count, let waiting):
+        case .done(let count, let making, let more):
             guard let count else { return "Synced" }
-            if waiting == 0 { return count == 0 ? "Up to date" : pictures(count) }
-            if count == 0 { return waiting == 1 ? "1 picture is still being made" : "\(waiting.formatted()) pictures are still being made" }
-            return "\(pictures(count)), \(waiting.formatted()) still being made"
+            return done(count, making, more)
         case .failed(let problem):
             switch problem {
             case .pinNeeded: return "Your frame asks for its PIN."
@@ -407,6 +420,16 @@ enum SyncWords {
             default: return "That didn’t work. Try again."
             }
         }
+    }
+
+    private static func done(_ count: Int, _ making: Int, _ more: Int) -> String {
+        func some(_ count: Int) -> String { count == 1 ? "1 picture" : "\(count.formatted()) pictures" }
+        var parts: [String] = []
+        if count > 0 { parts.append(pictures(count)) }
+        // Whatever stands first says of what it speaks.
+        if making > 0 { parts.append("\(parts.isEmpty ? some(making) : making.formatted()) still being made") }
+        if more > 0 { parts.append(parts.isEmpty ? "\(some(more)) still to come" : "\(more.formatted()) more to come") }
+        return parts.isEmpty ? "Up to date" : parts.joined(separator: ", ")
     }
 
     private static func pictures(_ count: Int) -> String { count == 1 ? "1 new picture" : "\(count.formatted()) new pictures" }

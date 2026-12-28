@@ -58,6 +58,43 @@ final class WallFillTests: XCTestCase {
         XCTAssertEqual(screen.picture(of: "b")?.key, "b")
     }
 
+    /// A new scene that the frame is still drawing: no picture of it is on the phone. It is let go all the same when it hangs, after "Hang
+    /// now" and by the wall's own clock, or the wall would stay dim and its buttons at rest.
+    func testOneWithoutAPictureIsLetGoWhenItHangs() async {
+        let place = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let pictures = PictureStore(folder: place), frame = FrameAPIOnlyPack(), looked = Piece(key: "b", title: "B", mtime: 1)
+        pictures.api = { frame }
+        for isFromHere in [true, false] {
+            let screen = WallScreen()
+            await screen.hang(WallWanted(piece: WallPiece(key: "a", title: "A")), pictures, isReduced: true)
+            await screen.hold(nil, "b", looked, pictures, hanging: "a", isReduced: true)
+            XCTAssertEqual(screen.coming?.key, "b")
+            XCTAssertNil(screen.comingImage)
+            if isFromHere {
+                await screen.hold(Going(key: "b", title: "B", step: .onItsWay), "b", looked, pictures, hanging: "a", isReduced: true)
+                XCTAssertTrue(screen.isWaiting)
+                // The store is through with it before the wall is.
+                await screen.hold(nil, "b", looked, pictures, hanging: "b", isReduced: true)
+            }
+            await screen.hang(WallWanted(piece: WallPiece(key: "b", title: "B")), pictures, isReduced: true)
+            XCTAssertEqual(screen.piece?.key, "b")
+            XCTAssertNil(screen.coming, "\(isFromHere)")
+            XCTAssertFalse(screen.isWaiting)
+        }
+    }
+
+    /// Somebody else deletes it while it is looked at.
+    func testADeletedOneKeepsItsName() async {
+        let place = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let pictures = PictureStore(folder: place), frame = FrameAPIOnlyPack(), screen = WallScreen()
+        pictures.api = { frame }
+        await screen.hold(nil, "b", Piece(key: "b", title: "B", mtime: 1), pictures, hanging: "a", isReduced: true)
+        await screen.hold(nil, "b", nil, pictures, hanging: "a", isReduced: true)
+        XCTAssertEqual(screen.coming?.title, "B")
+    }
+
     /// It lies there as it will when it hangs.
     func testHowMuchOfItIsSeen() {
         XCTAssertTrue(WallWords.isWhole(Piece(key: "a", type: "image")), "One's own photo is not cut")

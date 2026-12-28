@@ -323,6 +323,7 @@ struct WallSurface: View {
     /// The one whose panel is open, by the name that it has on its page.
     private func viewedPiece(_ key: PieceKey) -> WallPiece {
         if let piece = screen.piece, piece.key == key { return piece }
+        if store.pieces[key] == nil, let piece = screen.coming, piece.key == key { return piece }
         return WallWords.piece(key, title: nil, store.pieces[key])
     }
 
