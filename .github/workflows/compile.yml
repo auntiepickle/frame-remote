@@ -32,9 +32,10 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 3       # GitHub gives up on what has waited half an hour for a machine; what has not begun does not wait
       matrix:
         include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
-          '[{"part":"unit"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"},{"part":"motion"}]') }}
+          '[{"part":"unit"},{"part":"motion"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"}]') }}
     steps:
       - uses: actions/checkout@v5
         with:
