@@ -11,6 +11,10 @@ on:
         description: Only open the app again and again
         type: boolean
         default: false
+      unit:
+        description: Only the unit tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,14 +32,16 @@ jobs:
   compile:
     name: ${{ matrix.part }}
     # Not the Intel ones: they are so slow that the tests' own tools hold the app up for a minute now and then.
-    runs-on: macos-26
+    # The unit tests open no screen, and the Intel ones are not scarce.
+    runs-on: ${{ matrix.machine || 'macos-26' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 3       # GitHub gives up on what has waited half an hour for a machine; what has not begun does not wait
       matrix:
         include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
-          '[{"part":"unit"},{"part":"motion"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"}]') }}
+          inputs.unit && '[{"part":"unit","machine":"macos-26-intel","arch":"x86_64"}]' ||
+          '[{"part":"unit","machine":"macos-26-intel","arch":"x86_64"},{"part":"motion"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"}]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -55,7 +61,7 @@ jobs:
         id: compile
         run: |
           xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
-            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' ARCHS=${{ matrix.arch || 'arm64' }} -derivedDataPath build \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG OLD_SDK' | xcbeautify --renderer github-actions
 
       - name: Run the unit tests
@@ -80,7 +86,7 @@ jobs:
         run: ci/pretend.sh
 
       - name: Take a picture of each place
-        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'unit' }}
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'sizes' }}
         run: ci/test-on.sh "iPhone 16" iphone-16 pictures
 
       - name: Take pictures on a small phone and on two iPads
