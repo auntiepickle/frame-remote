@@ -187,8 +187,7 @@ struct WallSurface: View {
             PlacePanel(store: store, place: place, piece: piece, line: line, deeds: deeds(for: piece), act: { act($0) },
                        back: { model.back() }, done: { model.goToWall() })
                 .at(panel)
-                .transition(isReduced ? AnyTransition.opacity.animation(Motion.words(true))
-                    : AnyTransition.opacity.combined(with: .scale(scale: 0.92, anchor: .of(panel, .bottom))))
+                .transition(Motion.panel(isReduced, from: .of(panel, .bottom)))
                 .zIndex(Layer.panel)
         }
     }
@@ -352,8 +351,8 @@ struct WallSurface: View {
     /// How a page goes when another one or a panel comes, and how it is there again.
     private func light(isFront: Bool, isShown: Bool, isWhole: Bool) -> Animation? {
         if isReduced { return Motion.words(true) }
-        // A panel takes its place.
-        if !isShown { return Motion.words(false) }
+        // A panel takes its place, and begins to show when it is gone.
+        if !isShown { return .easeOut(duration: 0.15) }
         guard isWhole else { return Motion.place(false) }
         return isFront ? nil : Motion.covered
     }

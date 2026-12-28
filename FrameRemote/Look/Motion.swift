@@ -20,6 +20,13 @@ enum Motion {
         return .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.24)),
                            removal: .opacity.animation(.easeOut(duration: 0.12)))
     }
+    /// A panel grows out of the row and goes back into it. Its light is quicker than its way: nothing on it is read over the picture.
+    static func panel(_ isReduced: Bool, from anchor: UnitPoint) -> AnyTransition {
+        if isReduced { return .opacity.animation(words(true)) }
+        let size = AnyTransition.scale(scale: 0.92, anchor: anchor)
+        return .asymmetric(insertion: size.combined(with: .opacity.animation(.easeOut(duration: 0.25).delay(0.12))),
+                           removal: size.combined(with: .opacity.animation(.easeOut(duration: 0.15))))
+    }
     /// A page that another one slides over stays until it is covered.
     static let covered = Animation.linear(duration: 0.01).delay(0.6)
 }
