@@ -158,6 +158,11 @@ struct WallSurface: View {
 
     // MARK: What is there
 
+    /// What lies over what. Named for every part: without it iOS puts what leaves behind all the rest, and it is gone at once.
+    private enum Layer {
+        static let picture = 1.0, turnOn = 2.0, held = 3.0, running = 4.0, words = 5.0, page = 10.0, panel = 20.0, row = 30.0, said = 31.0
+    }
+
     @ViewBuilder private func parts(_ places: WallPlaces) -> some View {
         let line = WallWords.line(now), isHidden = isCovered(places)
         Group {
@@ -175,13 +180,16 @@ struct WallSurface: View {
         .accessibilityElement(children: .contain)
         .accessibilitySortPriority(-1)
         .at(places.row)
+        .zIndex(Layer.row)
         if isSaid, let line, let short = line.short { said(line, short, places) }
         if let place = model.way.last, let panel = places.panel {
             let piece = viewed.map { viewedPiece($0) }
             PlacePanel(store: store, place: place, piece: piece, line: line, deeds: deeds(for: piece), act: { act($0) },
                        back: { model.back() }, done: { model.goToWall() })
                 .at(panel)
-                .transition(arriving(from: .bottom))
+                .transition(isReduced ? AnyTransition.opacity.animation(Motion.words(true))
+                    : AnyTransition.opacity.combined(with: .scale(scale: 0.92, anchor: .of(panel, .bottom))))
+                .zIndex(Layer.panel)
         }
     }
 
@@ -205,21 +213,25 @@ struct WallSurface: View {
             .accessibilityAction { step(places) }
             .accessibilityIdentifier("wall.picture")
             .at(places.wall)
+            .zIndex(Layer.picture)
         if isOff {
             TurnOn(reason: places.capsule != nil ? WallWords.off(now) : nil, isSmall: places.wall.width < 200) {
                 store.setScreen(true)
             }
             .at(places.wall)
             .transition(fading)
+            .zIndex(Layer.turnOn)
         }
         if let held = screen.comingImage {
             let place = screen.isSettling ? places.wall : places.held
             HeldPicture(image: held, radius: screen.isSettling ? 0 : places.wall == places.content ? 18 : places.held.width * 0.055)
                 .at(place)
-                .transition(isReduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.94)))
+                .transition(isReduced ? AnyTransition.opacity
+                    : AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .of(place, .center))))
+                .zIndex(Layer.held)
         }
         if screen.isWaiting, !isLost, !isCovered(places) {
-            RunningLine().at(places.running).transition(fading)
+            RunningLine().at(places.running).transition(fading).zIndex(Layer.running)
         }
     }
 
@@ -240,34 +252,37 @@ struct WallSurface: View {
     @ViewBuilder private func words(_ places: WallPlaces, _ line: WallLine?) -> some View {
         let piece = screen.coming ?? screen.piece
         if let small = places.small, let piece, line?.short == nil {
-            SmallLine(title: piece.title, time: WallWords.small(now)).at(small).transition(fading)
+            SmallLine(title: piece.title, time: WallWords.small(now)).at(small).transition(fading).zIndex(Layer.words)
         }
         if let label = places.label, !isTaken(label, places) {
             WallLabel(piece: piece, line: line, isTight: places.isTight, open: places.details == nil ? opening(piece) : nil) { act($0) }
                 .at(label)
-                .transition(fading)
+                .transition(Motion.besidePicture(isReduced))
+                .zIndex(Layer.words)
         }
         if let details = places.details, let piece, !isTaken(details, places) {
-            WallDetails(store: store, piece: piece).at(details).transition(fading)
+            WallDetails(store: store, piece: piece).at(details).transition(Motion.besidePicture(isReduced)).zIndex(Layer.words)
         }
         // Each on its own glass and not in a container as large as the window: iOS then took the one button in it for as large as that, and
         // nothing below could be pressed.
         if let actions = places.actions, !isTaken(actions, places) {
-            WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(fading)
+            WallActions(deeds: deeds(for: screen.piece)).at(actions).transition(Motion.besidePicture(isReduced)).zIndex(Layer.words)
         }
         if let list = places.list, !isTaken(list, places) {
             WallList(piece: piece, line: line, deeds: deeds(for: screen.piece), open: opening(piece)) { act($0) }
                 .at(list)
-                .transition(fading)
+                .transition(Motion.besidePicture(isReduced))
+                .zIndex(Layer.words)
         }
         if let corner = places.fill {
             RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
                 .accessibilityIdentifier("wall.fill")
                 .at(corner)
                 .transition(fading)
+                .zIndex(Layer.words)
         }
         if let capsule = places.capsule, let line, let short = line.short {
-            WallCapsule(line: line, text: short) { act($0) }.at(capsule).transition(fading)
+            WallCapsule(line: line, text: short) { act($0) }.at(capsule).transition(fading).zIndex(Layer.words)
         }
     }
 
@@ -296,13 +311,14 @@ struct WallSurface: View {
                       back: { model.back() }, done: { model.goToWall() })
                 .at(places.page)
                 .opacity(isFront ? 1 : 0)
-                .animation(isReduced ? Motion.words(true) : Motion.place(false), value: isFront)
+                .animation(light(isFront: isFront, isShown: isShown, isWhole: isWhole), value: isFront)
                 .allowsHitTesting(isFront)
                 // Nothing of a page that lies below another is there, neither for VoiceOver nor for a test.
                 .accessibilityElement(children: isFront ? .contain : .ignore)
                 .accessibilityHidden(!isFront)
                 // What lies deeper in a place comes from the right, as everywhere in iOS.
-                .transition(arriving(from: page == open.first ? .bottom : .trailing))
+                .transition(arriving(from: page == open.first ? .bottom : .trailing, isWhole: isWhole))
+                .zIndex(Layer.page + Double(page.at))
         }
     }
 
@@ -322,12 +338,24 @@ struct WallSurface: View {
         }
         .at(places.message)
         .transition(fading)
+        .zIndex(Layer.said)
     }
 
     private var fading: AnyTransition { .opacity.animation(Motion.words(isReduced)) }
-    private func arriving(from edge: Edge) -> AnyTransition {
+    private func arriving(from edge: Edge, isWhole: Bool) -> AnyTransition {
         // With "Reduce Motion" the change of place has no time of its own, so the light brings one along.
-        isReduced ? AnyTransition.opacity.animation(Motion.words(true)) : AnyTransition.opacity.combined(with: .move(edge: edge))
+        if isReduced { return .opacity.animation(Motion.words(true)) }
+        // One that covers the window is solid from the first moment: nothing shows through it.
+        return isWhole ? .move(edge: edge) : .opacity.combined(with: .move(edge: edge))
+    }
+
+    /// How a page goes when another one or a panel comes, and how it is there again.
+    private func light(isFront: Bool, isShown: Bool, isWhole: Bool) -> Animation? {
+        if isReduced { return Motion.words(true) }
+        // A panel takes its place.
+        if !isShown { return Motion.words(false) }
+        guard isWhole else { return Motion.place(false) }
+        return isFront ? nil : Motion.covered
     }
 
     /// The Duo's column: from the top the way back, at the foot the two arrows.
@@ -351,9 +379,10 @@ struct WallSurface: View {
     }
 }
 
-/// The same place can be open twice, one far behind the other.
+/// The same place can be open twice, one far behind the other. The first page is always the same one: from the Collection to the Games only
+/// what stands on it changes, and the wall does not flash up in between.
 private struct OpenPage: Identifiable, Hashable {
     let at: Int
     let place: Place
-    var id: Self { self }
+    var id: Self? { at == 0 ? nil : self }
 }

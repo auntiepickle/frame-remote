@@ -56,6 +56,7 @@ jobs:
 
       - name: Take pictures on iPhone Duo
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 25          # now and then a simulator stands still for good
         run: ci/test-on.sh "iPhone Duo" iphone-duo pictures
 
       - name: Upload the pictures of iPhone Duo
@@ -68,6 +69,7 @@ jobs:
 
       - name: Take pictures on iPhone 17e
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 25          # now and then a simulator stands still for good
         run: ci/test-on.sh "iPhone 17e" iphone-17e pictures
 
       - name: Upload the pictures of iPhone 17e
@@ -80,6 +82,7 @@ jobs:
 
       - name: Take pictures on iPhone 18 Pro Max
         if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
+        timeout-minutes: 25          # now and then a simulator stands still for good
         run: ci/test-on.sh "iPhone 18 Pro Max" iphone-18-pro-max pictures
 
       - name: Upload the pictures of iPhone 18 Pro Max

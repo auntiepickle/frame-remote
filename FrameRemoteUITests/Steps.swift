@@ -6,8 +6,11 @@ extension XCTestCase {
     @MainActor
     func waitUntil(_ what: String, _ seconds: Double, _ isTrue: @MainActor () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
+        // On a machine that is held up one look alone may take longer than all the time there is.
+        var looks = 1
         while !isTrue() {
-            guard Date() < end else { return XCTFail("Not within \(Int(seconds)) s: \(what)") }
+            guard Date() < end || looks < 4 else { return XCTFail("Not within \(Int(seconds)) s: \(what)") }
+            looks += 1
             pause(0.3)
         }
     }

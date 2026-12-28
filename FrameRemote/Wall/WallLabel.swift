@@ -22,7 +22,7 @@ struct WallLabel: View {
                         .accessibilityHint(open == nil ? "" : "Shows more about it")
                         .accessibilityIdentifier("wall.title")
                         .id(piece.key)
-                        .transition(.opacity)
+                        .transition(Motion.swap)
                 }
             }
             if let line {
@@ -65,7 +65,7 @@ struct WallDetails: View {
     var body: some View {
         ScrollView {
             ZStack(alignment: .topLeading) {
-                PieceDetails(store: store, piece: piece).padding(.bottom, 16).id(piece.key).transition(.opacity)
+                PieceDetails(store: store, piece: piece).padding(.bottom, 16).id(piece.key).transition(Motion.swap)
             }
         }
         .scrollIndicators(.hidden)
@@ -85,6 +85,7 @@ struct TimeLine: View {
         HStack(spacing: 8) {
             LineMark(mark: line.mark)
             Text(line.text)
+                .contentTransition(.identity)
                 .font(Styles.running)
                 .foregroundStyle(line.mark == .arrived ? Colors.ink : Colors.faint)
                 .lineLimit(2)
@@ -140,6 +141,7 @@ struct WallCapsule: View {
         HStack(spacing: 10) {
             LineMark(mark: line.mark)
             Text(text)
+                .contentTransition(.identity)
                 .font(Styles.second.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

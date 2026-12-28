@@ -30,7 +30,7 @@ struct PlacePanel: View {
                 list
             }
             .id(place)
-            .transition(.opacity)
+            .transition(Motion.swap)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipShape(PlacePanel.form)

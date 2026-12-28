@@ -18,10 +18,10 @@ struct CollectionPage: View {
         // With the largest letters, or on an iPhone on its side, a head that stands still would leave the list no room.
         let wall = CollectionWall(store), isFixed = !letters.isAccessibilitySize && height != .compact
         VStack(spacing: 0) {
-            if isFixed { head(wall) }
+            if isFixed { head(wall, isFixed: true) }
             ScrollView {
                 VStack(spacing: 0) {
-                    if !isFixed { head(wall) }
+                    if !isFixed { head(wall, isFixed: false) }
                     LazyVStack(alignment: .leading, spacing: 0) { list(wall) }
                 }
             }
@@ -44,9 +44,9 @@ struct CollectionPage: View {
         }
     }
 
-    private func head(_ wall: CollectionWall) -> some View {
+    private func head(_ wall: CollectionWall, isFixed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageTitle(Place.collection.title, room)
+            PageTitle(Place.collection.title, room, isFixed: isFixed)
             CollectionRow(store: store, row: wall.row(former: former)) { model.open(.hanging) }
                 .padding(.top, room.isWhole ? 14 : 8)
                 .padding(.horizontal, room.isWhole ? 12 : 0)

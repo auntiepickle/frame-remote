@@ -29,7 +29,9 @@ struct PlacePage: View {
     @Environment(\.accessibilityReduceMotion) private var isReduced
 
     var body: some View {
-        content
+        // One place takes the turn of another on the same ground, as on a panel.
+        ZStack(alignment: .topLeading) { content.id(place).transition(Motion.swap) }
+            .onChange(of: place) { isScrolled = false }
             .environment(\.isPageScrolled, $isScrolled)
             // The page that is always open beside the wall is not one that has just come.
             .environment(\.isPageRead, isFront && (hasDone || !isFirst))
@@ -125,17 +127,19 @@ struct PlacePage: View {
     }
 }
 
-/// A page's own title. It is the first thing in the page's list, and goes up with it.
+/// A page's own title. It is the first thing in the page's list, and goes up with it, unless it `isFixed` above the list.
 struct PageTitle: View {
     nonisolated static let space = "page"
 
     let text: String
     let room: PlaceRoom
+    let isFixed: Bool
     @Environment(\.isPageScrolled) private var isScrolled
 
-    init(_ text: String, _ room: PlaceRoom) {
+    init(_ text: String, _ room: PlaceRoom, isFixed: Bool = false) {
         self.text = text
         self.room = room
+        self.isFixed = isFixed
     }
 
     var body: some View {
@@ -150,8 +154,10 @@ struct PageTitle: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("page.title")
             .readFirst()
-            // Only a yes or no, and it changes no place.
-            .onGeometryChange(for: Bool.self) { $0.frame(in: .named(PageTitle.space)).minY < -20 } action: { isScrolled.wrappedValue = $0 }
+            // Only a yes or no, and it changes no place. While its page slides in, iOS may take a fixed one for scrolled.
+            .onGeometryChange(for: Bool.self) { [isFixed] in
+                !isFixed && $0.frame(in: .named(PageTitle.space)).minY < -20
+            } action: { isScrolled.wrappedValue = $0 }
     }
 }
 

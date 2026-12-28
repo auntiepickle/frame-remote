@@ -49,3 +49,11 @@ extension String {
         return result
     }
 }
+
+extension UnitPoint {
+    /// A point of a view that stands `at` a place, for what makes that view larger or smaller: for iOS it still lies where it was before.
+    static func of(_ place: CGRect, _ point: UnitPoint) -> UnitPoint {
+        guard place.width > 0, place.height > 0 else { return point }
+        return UnitPoint(x: place.minX / place.width + point.x, y: place.minY / place.height + point.y)
+    }
+}
