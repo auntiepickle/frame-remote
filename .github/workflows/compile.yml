@@ -27,12 +27,13 @@ jobs:
   # Five machines side by side: one after the other the screens alone take longer than an hour.
   compile:
     name: ${{ matrix.part }}
-    runs-on: macos-26-intel
+    # The Intel ones are slow, and there the tests' own tools can hold the app up for a minute.
+    runs-on: ${{ matrix.machine || 'macos-26-intel' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
+        include: ${{ fromJSON(inputs.starts && '[{"part":"starts","machine":"macos-26","arch":"arm64"}]' ||
           '[{"part":"unit"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"starts"}]') }}
     steps:
       - uses: actions/checkout@v5
@@ -53,7 +54,7 @@ jobs:
         id: compile
         run: |
           xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
-            -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' ARCHS=${{ matrix.arch || 'x86_64' }} -derivedDataPath build \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG OLD_SDK' | xcbeautify --renderer github-actions
 
       - name: Run the unit tests

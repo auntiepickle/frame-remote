@@ -29,7 +29,8 @@ if [[ -z "$udid" ]]; then
   exit 1
 fi
 xcrun simctl bootstatus "$udid" -b
-ci/stuck.sh "$pictures" &
+# Not where only the starts are tried: whoever looks at the app also holds it up a little.
+if [[ "$what" == starts ]]; then sleep 100000 & else ci/stuck.sh "$pictures" & fi
 watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true; xcrun simctl shutdown "$udid" || true' EXIT
 
@@ -71,7 +72,7 @@ if [[ "$what" == look ]]; then
   [[ $# -gt 3 ]] || only=(-only-testing:FrameRemoteUITests)
 elif [[ "$what" == starts ]]; then
   only=(-only-testing:FrameRemoteUITests/FrameTests/testBrightness -only-testing:FrameRemoteUITests/CollectionTests/testLostLink
-        -test-iterations 8)
+        -test-iterations 12)
 fi
 walk() {
   passed=0
