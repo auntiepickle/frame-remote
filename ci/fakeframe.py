@@ -44,6 +44,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
     --pack-speed 500   {"packSpeed": 500}      /pictures.pack gives that many bytes a second (0: all at once), also while one is on its way
     --pack-cut 3000    {"packCut": 3000}       the next answer of /pictures.pack ends after that many bytes, the connection with it; or
                                                {"after": 3000, "times": 2}. "Not built yet" is busy: {"path": "/pictures.pack", "times": 1}
+    --pack-more 200    {"packMore": 200}       the pack has that many records more, of pieces that are not in the library: as many pictures
+                                               as a real frame has, for the page of the wait
     --max-upload-mb 1  {"maxUploadMB": 1}      an upload larger than that is refused with 413 (200)
     --build 30         {"build": 30}           a piece takes that many seconds to get ready (null: its own time)
     --fail-show TEXT   {"failShow": "TEXT"}    the next piece asked for by name fails with that text
@@ -572,7 +574,7 @@ def window_text(a, b):
 # ---- the frame ---------------------------------------------------------------------------------------------------------------------
 
 CONDITIONS = {"pin": None, "delay": [0.0, 0.0], "loss": 0.0, "silent": None, "lose": None, "gone": 0.0, "busy": None, "starting": 0.0,
-              "unknownName": False, "can": None, "pendingThumbs": 0.0, "packSpeed": 0.0, "packCut": None,
+              "unknownName": False, "can": None, "pendingThumbs": 0.0, "packSpeed": 0.0, "packCut": None, "packMore": 0,
               "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
               "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False, "paintings": False,
               "groups": "today", "seed": 1}
@@ -600,7 +602,7 @@ def condition(k, v):
             v = v if isinstance(v, dict) else {"times": int(v or 0)}
             v = {"path": v.get("path"), "times": int(v.get("times", 1))}
             v = v if v["times"] > 0 else None
-        elif k in ("seed", "maxUploadMB"):
+        elif k in ("seed", "maxUploadMB", "packMore"):
             v = int(v or 0)
         elif k in ("build", "interval"):
             v = None if v is None else float(v)
@@ -1933,6 +1935,8 @@ def pack_of(f):
             continue
         hashes.add(name)
         records.append(name + struct.pack(">IH", int(p["mtime"]), len(data)) + data)
+    for at in range(f.fake["packMore"] if records else 0):
+        records.append(hashlib.sha1(b"more %d" % at).digest()[:8] + records[at * 7 % len(hashes)][8:])
     return b"EO2PACK1" + struct.pack(">I", len(records)) + b"".join(records)
 
 
@@ -2972,7 +2976,7 @@ def main():
         ap.add_argument("--" + k, type=float)
     for k in ("silent", "lose", "busy"):
         ap.add_argument("--" + k, metavar="[/PATH=]N")
-    for k in ("seed", "max-upload-mb", "pack-cut"):
+    for k in ("seed", "max-upload-mb", "pack-cut", "pack-more"):
         ap.add_argument("--" + k, type=int)
     for k in ("fail-show", "note", "update", "can"):
         ap.add_argument("--" + k)

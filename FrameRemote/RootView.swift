@@ -11,17 +11,21 @@ struct RootView: View {
         ZStack {
             if let store = model.store, let ready = model.ready {
                 ReadyView(store: store, ready: ready).id(store.record.id)
+                    .transition(.opacity)
+                    .zIndex(1)
             } else if let store = model.store, model.isOpening {
                 // A moment, and it looks as iOS's own first screen does.
                 Colors.ground.ignoresSafeArea().task(id: ObjectIdentifier(store)) { await model.finishOpening() }
             } else if let store = model.store {
                 // Another frame is another wall: nothing of the last one stays on the screen.
                 WallView(store: store).fillsQuietly(store).id(store.record.id)
+                    // After the wait it is there whole at once, and the page of the wait fades away over it: nothing gets dark between.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             } else {
                 FindView()
             }
         }
-        .animation(Motion.words(isReduced), value: model.ready == nil)
+        .animation(Motion.change(isReduced), value: model.ready == nil)
         .fullScreenCover(item: $model.sheet) { sheet in
             switch sheet {
             case .find: FindView()

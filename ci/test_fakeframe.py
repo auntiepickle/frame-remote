@@ -1090,6 +1090,13 @@ class Pack(Case):
         fake(pendingThumbs=30)
         self.assertEqual(get(self.PATH, headers={"If-None-Match": etag}).status, 200)
 
+    def test_with_more_of_them(self):
+        few = records_of(get(self.PATH).body)
+        fake(packMore=50)
+        many = records_of(get(self.PATH).body)
+        self.assertEqual(len(many), len(few) + 50)
+        self.assertEqual(list(many)[:len(few)], list(few))
+
     def test_not_built_yet(self):
         fake(busy={"path": self.PATH, "times": 1})
         a = get(self.PATH)

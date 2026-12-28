@@ -84,7 +84,7 @@ final class ReadyTests: XCTestCase {
     /// The pictures come slowly, and somebody does not want to wait for the last ones.
     @MainActor
     func testOpenNow() throws {
-        try frame.set(#"{"delay": 2.5}"#)
+        try frame.set(#"{"delay": 2.5, "packMore": 200}"#)
         let app = start(["-testHost", "localhost:8081", "-testReady"])
         XCTAssertTrue(title(app).waitForExistence(timeout: 30))
         let open = app.buttons["Open now"]
@@ -118,7 +118,8 @@ final class ReadyTests: XCTestCase {
         var last = 0
         let end = Date().addingTimeInterval(60)
         while title(app).exists, Date() < end {
-            guard bar.exists, let value = (bar.value as? String).flatMap({ Int($0.prefix { $0.isNumber }) }) else { continue }
+            // One look at it: between two the page may be gone, and that is no failure.
+            guard let now = try? bar.snapshot(), let value = (now.value as? String).flatMap({ Int($0.prefix { $0.isNumber }) }) else { continue }
             XCTAssertGreaterThanOrEqual(value, last)
             if last == 0 { take("ready", app) }
             last = value
@@ -149,6 +150,47 @@ final class ReadyTests: XCTestCase {
         XCTAssertTrue(app.buttons["Try again"].exists)
         open.tap()
         waitUntil("the page is gone", 10) { !self.title(app).exists }
+    }
+
+    /// The wall grows with what has come, and the line below the title gets more exact.
+    @MainActor
+    func testTheWallGrows() throws {
+        // As many pictures as fill the wall: some 80 KB in all.
+        try frame.set(#"{"packSpeed": 4000, "packMore": 200}"#)
+        let app = start(["-testHost", "localhost:8081", "-testReady"])
+        XCTAssertTrue(title(app).waitForExistence(timeout: 30))
+        take("ready-start", app)
+        let line = app.staticTexts["find.text"].firstMatch
+        func numbers() -> (have: Int, total: Int)? {
+            guard let text = (try? line.snapshot())?.label else { return nil }
+            let words = text.split(separator: " ")
+            guard words.count == 3, words[1] == "of", let have = Int(words[0]), let total = Int(words[2]) else { return nil }
+            return (have, total)
+        }
+        waitUntil("the first ones are here", 40) { numbers() != nil }
+        take("ready-first", app)
+        waitUntil("some are here", 60) { numbers().map { $0.have * 3 >= $0.total } ?? !self.title(app).exists }
+        take("ready-third", app)
+        waitUntil("most are here", 60) { numbers().map { $0.have * 10 >= $0.total * 8 } ?? !self.title(app).exists }
+        take("ready-most", app)
+        try frame.set(#"{"packSpeed": 0}"#)
+        waitForWall(app)
+    }
+
+    /// Nothing has come for a while: the wall stays as it is, and the block of the words has both buttons.
+    @MainActor
+    func testNothingComes() throws {
+        try frame.set(#"{"packSpeed": 4000, "packMore": 200}"#)
+        let app = start(["-testHost", "localhost:8081", "-testReady"])
+        XCTAssertTrue(app.descendants(matching: .any)["ready.progress"].firstMatch.waitForExistence(timeout: 30))
+        pause(5)
+        try frame.set(#"{"packSpeed": 1}"#)
+        waitUntil("one can try again", 60) { app.buttons["Try again"].exists }
+        pause(1)
+        take("ready-stuck", app)
+        try frame.set(#"{"reset": true}"#)
+        if app.buttons["Try again"].exists { app.buttons["Try again"].tap() }
+        waitForWall(app)
     }
 
     @MainActor

@@ -93,7 +93,8 @@ struct FindText: View {
         HStack(spacing: 9) {
             if page.isWaiting { LineMark(mark: .wait) }
             Text(page.text)
-                .font(Styles.row)
+                // A number that runs leaves the words beside it where they are.
+                .font(Styles.row.monospacedDigit())
                 .foregroundStyle(Colors.ink.opacity(0.8))
                 .accessibilityIdentifier("find.text")
         }

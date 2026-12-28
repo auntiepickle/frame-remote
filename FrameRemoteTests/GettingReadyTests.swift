@@ -19,12 +19,22 @@ private final class Stage {
     var holdsPack = false, holdsTiles = false
     var tileBytes = 6500
     var tileError: FrameError?
+    /// What hangs, and what the phone has of it.
+    var hung: PictureRef?
+    var here: [PictureRef: (image: CGImage, isSharp: Bool)] = [:]
+    /// What a try for the pack shows, one after the other, before its last bytes.
+    var news: [PackNews] = []
 
     private(set) var log: [String] = []
     private(set) var loaded: [PictureRef] = []
     var steps = 0
     /// Called with each step of the clock.
     var onStep: @MainActor (Int) -> Void = { _ in }
+
+    static func image() -> CGImage {
+        guard let image = PictureReader.picture(PicturesOnly.png(9, 16), longest: 96) else { fatalError("no picture") }
+        return image
+    }
 
     func pause() async throws {
         // The page's own clock and whoever waits by it sleep here. Each lets the others go first.
@@ -47,7 +57,7 @@ private final class Stage {
                                  },
                                  readGames: { self.log.append("games") },
                                  plan: { self.plan },
-                                 readPack: { tell in
+                                 readPack: { tell, show in
                                      self.log.append("pack")
                                      if !self.packTries.isEmpty {
                                          let error = self.packTries.removeFirst()
@@ -62,6 +72,11 @@ private final class Stage {
                                          try Task.checkCancellation()
                                      }
                                      tell(30_000, 50_000)
+                                     for (at, one) in self.news.enumerated() {
+                                         tell(30_001 + at, 50_000)
+                                         show(one)
+                                         for _ in 0..<12 { await Task.yield() }
+                                     }
                                      try await self.hold { self.holdsPack }
                                      tell(50_000, 50_000)
                                  },
@@ -69,9 +84,11 @@ private final class Stage {
                                      try await self.hold { self.holdsTiles }
                                      self.loaded.append(ref)
                                      if let error = self.tileError { throw error }
+                                     if ref == self.hung { self.here[ref] = (image: Stage.image(), isSharp: true) }
                                      return self.tileBytes
                                  },
-                                 tryAgain: { self.log.append("again") })
+                                 tryAgain: { self.log.append("again") },
+                                 hung: { self.hung }, here: { self.here[$0] })
         return GettingReady(source, pause: { _ in try await self.pause() })
     }
 }
@@ -403,18 +420,143 @@ final class GettingReadyTests: XCTestCase {
                        [nil, nil, "25 percent", "50 percent", "75 percent", nil])
     }
 
-    /// Picture, words and buttons stand where the question before had them.
-    func testItStandsWhereThePageBeforeStood() {
-        let before = FindPage(title: "Is this your frame?", text: "It shows “Two moons”")
-        let phone = WallSpace(size: CGSize(width: 393, height: 852), safe: .init(top: 59, leading: 0, bottom: 34, trailing: 0), column: nil,
-                              isLargeText: false, letters: 1, folds: [])
-        let side = WallSpace(size: CGSize(width: 852, height: 393), safe: .init(top: 0, leading: 59, bottom: 21, trailing: 59), column: nil,
-                             isLargeText: false, letters: 1, folds: [])
-        for space in [phone, side] {
-            for isStuck in [false, true] {
-                let now = ReadyWords.page(link: .fresh, isLost: isStuck, isStuck: isStuck, canOpen: false)
-                XCTAssertEqual(FindPlaces.at(space, .frame(now), hasDone: false), FindPlaces.at(space, .frame(before), hasDone: false))
+    func testTheLineGetsMoreExact() {
+        func line(_ stage: GettingReady.Stage) -> String {
+            ReadyWords.page(link: .fresh, isLost: false, isStuck: false, canOpen: false, stage: stage).text
+        }
+        XCTAssertEqual(line(.finding), "Finding your library")
+        XCTAssertEqual(line(.library(1)), "1 piece is on your frame")
+        XCTAssertEqual(line(.library(1306)), "\(1306.formatted()) pieces are on your frame")
+        XCTAssertEqual(line(.coming(412, of: 1306)), "412 of \(1306.formatted())")
+        XCTAssertEqual(line(.sharp(1306, of: 1306)), "All \(1306.formatted()) are here. Now the first sharp ones.")
+        XCTAssertEqual(line(.sharp(80, of: 90)), "80 are here. Now the first sharp ones.")
+        let lost = ReadyWords.page(link: .fresh, isLost: true, isStuck: false, canOpen: false, stage: .coming(1, of: 2))
+        XCTAssertFalse(lost.text.contains("of"), "What went wrong is said instead")
+    }
+
+    /// Two hundred pieces of news: what is shown changes three times a second at most, never goes back, and VoiceOver hears one sentence.
+    func testTheNumbersDoNotRace() async {
+        stage.plan = makePlan()
+        stage.hung = .tile("b1", t: 5)
+        stage.news = (1...200).map { PackNews(total: 200, have: $0, records: []) }
+        let ready = stage.makeReady()
+        let last = Box(0), changes = Box<[Double]>([]), spoken = Box<Set<String>>([])
+        stage.onStep = { _ in
+            guard case .coming(let have, let total) = ready.stage else { return }
+            XCTAssertEqual(total, 200)
+            XCTAssertGreaterThanOrEqual(have, last.value)
+            spoken.value.insert(ready.spoken)
+            if have != last.value { changes.value.append(ready.seconds) }
+            last.value = have
+        }
+        await ready.run()
+        XCTAssertGreaterThan(changes.value.count, 2)
+        for (one, next) in zip(changes.value, changes.value.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(next - one, GettingReady.Seconds.words - 0.001)
+        }
+        XCTAssertEqual(spoken.value, ["200 pictures are on their way"])
+    }
+
+    // MARK: The large picture
+
+    func testWhatHangsComesFirstAndOnce() async {
+        stage.plan = makePlan()
+        stage.hung = .tile("b1", t: 5)
+        let ready = stage.makeReady()
+        XCTAssertFalse(ready.followsQuestion)
+        await ready.run()
+        XCTAssertNotNil(ready.picture)
+        XCTAssertEqual(stage.loaded.first, .tile("b1", t: 5))
+        XCTAssertEqual(Array(stage.loaded.dropFirst()), stage.plan.first, "The other time it comes from the phone")
+    }
+
+    func testThePictureHoldsNothingUp() async {
+        stage.plan = makePlan()
+        stage.hung = .tile("b1", t: 5)
+        stage.holdsTiles = true
+        let ready = stage.makeReady(), begun = Box<Double?>(nil)
+        stage.onStep = { [stage] _ in
+            guard begun.value == nil, stage.log.contains("pack") else { return }
+            begun.value = ready.seconds
+            stage.holdsTiles = false
+        }
+        await ready.run()
+        XCTAssertTrue(ready.isDone)
+        XCTAssertEqual(begun.value ?? 0, GettingReady.Seconds.picture, accuracy: 0.5)
+    }
+
+    func testThePictureOfWhatHangsIsNotAskedForTwice() async {
+        stage.plan = makePlan()
+        stage.hung = .tile("b1", t: 5)
+        stage.here = [.tile("b1", t: 5): (image: Stage.image(), isSharp: true)]
+        let ready = stage.makeReady()
+        await ready.run()
+        XCTAssertEqual(stage.loaded, stage.plan.first)
+        XCTAssertNotNil(ready.picture)
+    }
+
+    // MARK: Where it stands
+
+    private let phone = WallSpace(size: CGSize(width: 393, height: 852), safe: .init(top: 59, leading: 0, bottom: 34, trailing: 0))
+    private let small = WallSpace(size: CGSize(width: 375, height: 667), safe: .init(top: 20, leading: 0, bottom: 0, trailing: 0))
+    private let side = WallSpace(size: CGSize(width: 852, height: 393), safe: .init(top: 0, leading: 59, bottom: 21, trailing: 59))
+    private let open = WallSpace(size: CGSize(width: 604, height: 859), safe: .init(top: 52, leading: 0, bottom: 21, trailing: 0))
+    private let pad = WallSpace(size: CGSize(width: 1024, height: 1366), safe: .init(top: 24, leading: 0, bottom: 20, trailing: 0))
+
+    /// Wall and picture stay where they are when the buttons come, and nothing lies over anything that is read.
+    func testTheBlockAtTheFoot() throws {
+        let plain = ReadyWords.page(link: .fresh, isLost: false, isStuck: false, canOpen: false, stage: .coming(1, of: 2))
+        let quiet = ReadyWords.page(link: .fresh, isLost: false, isStuck: false, canOpen: true, stage: .coming(1, of: 2))
+        let stuck = ReadyWords.page(link: .fresh, isLost: false, isStuck: true, canOpen: false, stage: .coming(1, of: 2))
+        for space in [phone, small, open, pad] {
+            let all = [plain, quiet, stuck].map { ReadyPlaces.at(space, $0, scale: 3) }
+            for (places, page) in zip(all, [plain, quiet, stuck]) {
+                XCTAssertNil(places.list)
+                XCTAssertEqual(places.wall, all[0].wall)
+                XCTAssertEqual(places.picture, all[0].picture)
+                XCTAssertEqual(places.buttons, all[0].buttons)
+                let picture = try XCTUnwrap(places.picture), ground = try XCTUnwrap(places.ground)
+                XCTAssertGreaterThanOrEqual(picture.minY, space.safe.top)
+                XCTAssertLessThanOrEqual(picture.maxY, ground)
+                XCTAssertLessThan(ground, places.words.minY)
+                let keys: CGFloat = page.main != nil ? 104 : page.second != nil ? 44 : 0
+                XCTAssertLessThanOrEqual(places.words.maxY, places.buttons.maxY - keys)
+                XCTAssertLessThanOrEqual(places.buttons.maxY, space.size.height - 16)
+                XCTAssertEqual(places.wall.minY, 0)
+                XCTAssertEqual(places.wall.width, space.size.width)
             }
         }
+    }
+
+    func testWallAndWordsHaveASideEach() throws {
+        var bent = open
+        bent.folds = [Fold(frame: CGRect(x: 0, y: 410, width: 604, height: 40), isActive: true)]
+        var book = WallSpace(size: CGSize(width: 859, height: 604), safe: .init(top: 24, leading: 0, bottom: 21, trailing: 0))
+        book.folds = [Fold(frame: CGRect(x: 410, y: 0, width: 40, height: 604), isActive: true)]
+        let page = ReadyWords.page(link: .fresh, isLost: false, isStuck: true, canOpen: false)
+        for space in [side, bent, book] {
+            let places = ReadyPlaces.at(space, page, scale: 3)
+            XCTAssertNil(places.list)
+            XCTAssertNil(places.ground)
+            let picture = try XCTUnwrap(places.picture)
+            XCTAssertTrue(places.wall.contains(picture))
+            for text in [places.words, places.buttons] {
+                XCTAssertFalse(places.wall.intersects(text))
+                XCTAssertTrue(CGRect(origin: .zero, size: space.size).contains(text))
+            }
+            for fold in space.folds { XCTAssertFalse(fold.frame.intersects(places.wall)) }
+        }
+    }
+
+    func testTheLargestLettersWin() throws {
+        var space = phone
+        space.isLargeText = true
+        space.letters = 3
+        let page = ReadyWords.page(link: .fresh, isLost: false, isStuck: true, canOpen: false)
+        let places = ReadyPlaces.at(space, page, scale: 3, listHeight: 700)
+        let list = try XCTUnwrap(places.list)
+        XCTAssertNil(places.picture)
+        XCTAssertEqual(list.height, 700)
+        XCTAssertEqual(places.ground, list.minY)
     }
 }

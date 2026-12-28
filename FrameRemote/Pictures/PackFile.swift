@@ -21,6 +21,9 @@ actor PackFile {
     private var turn = 0
     private var bytes = 0
     private var handle: FileHandle?
+    /// Somebody looks at the pictures while they come.
+    private var reader: PackReader?
+    private var fresh: [PackNews.Record] = []
 
     init(_ folder: URL) {
         self.folder = folder
@@ -95,9 +98,11 @@ actor PackFile {
     // MARK: Writing
 
     /// Whoever fetches, first of all: his number for everything that follows, and where the frame shall begin. `have`: the name of the
-    /// whole one, if nothing has to be gone on with.
-    func open() -> (turn: Int, id: String?, from: Int, have: String?) {
+    /// whole one, if nothing has to be gone on with. `isWatched`: `news` will be asked for.
+    func open(isWatched: Bool = false) -> (turn: Int, id: String?, from: Int, have: String?) {
         turn += 1
+        reader = isWatched ? PackReader() : nil
+        fresh = []
         close()
         guard let id = about.part, let here = self.size(of: part), here > 0, here < about.size else {
             return (turn, nil, 0, self.size(of: whole) == nil ? nil : about.whole)
@@ -132,6 +137,12 @@ actor PackFile {
         try handle.seek(toOffset: UInt64(from))
         self.handle = handle
         bytes = from
+        if reader != nil {
+            // What came before the link broke counts, too.
+            reader = PackReader()
+            fresh = []
+            if from > 0, let here = try? Data(contentsOf: part) { look(at: here) }
+        }
         return true
     }
 
@@ -141,7 +152,21 @@ actor PackFile {
         guard let handle else { throw FrameError.unreadable }
         try handle.write(contentsOf: data)
         bytes += data.count
+        look(at: data)
         return (min(bytes, about.size), about.size)
+    }
+
+    /// The records that have become whole since the last call. nil: nobody watches, or not even the head is here.
+    func news(_ turn: Int) throws -> PackNews? {
+        try check(turn)
+        guard let reader, let total = reader.total else { return nil }
+        defer { fresh = [] }
+        return PackNews(total: total, have: reader.have, records: fresh)
+    }
+
+    private func look(at data: Data) {
+        guard let new = reader?.take(data) else { return }
+        fresh += new
     }
 
     /// The answer has ended. If all has come it takes the place of the last one, and from that keeps the pieces of the library that the

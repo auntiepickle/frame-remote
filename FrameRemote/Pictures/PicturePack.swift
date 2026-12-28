@@ -23,7 +23,7 @@ struct PicturePack: Sendable {
     private(set) var isWhole = false
 
     static let magic = Data("EO2PACK1".utf8)
-    private static let head = 12, recordHead = 14
+    fileprivate static let head = 12, recordHead = 14
 
     init() {}
 
@@ -47,7 +47,7 @@ struct PicturePack: Sendable {
         isWhole = seen == count
     }
 
-    private static func number(_ bytes: Data, _ at: Int, _ count: Int) -> UInt64 {
+    fileprivate static func number(_ bytes: Data, _ at: Int, _ count: Int) -> UInt64 {
         bytes[at..<(at + count)].reduce(0) { $0 << 8 | UInt64($1) }
     }
 
@@ -80,6 +80,57 @@ struct PicturePack: Sendable {
             bytes.append(record.data)
         }
         return bytes
+    }
+}
+
+/// What has come of a pack since the last time somebody looked.
+struct PackNews: Sendable {
+    struct Record: Sendable {
+        var name: PicturePack.Name
+        var data: Data
+    }
+
+    /// How many records the pack has in all, and how many of them are here.
+    var total = 0
+    var have = 0
+    /// The new ones, in the order in which they came.
+    var records: [Record] = []
+}
+
+/// Reads a pack while it comes: gives each record as soon as its last byte is there, and keeps what is cut off for the next time.
+struct PackReader: Sendable {
+    /// nil: its head is not here yet, or this is no pack.
+    private(set) var total: Int?
+    private(set) var have = 0
+    private var rest = Data()
+    private var isBroken = false
+
+    init() {}
+
+    mutating func take(_ new: Data) -> [PackNews.Record] {
+        guard !isBroken else { return [] }
+        rest.append(new)
+        if total == nil {
+            guard rest.count >= PicturePack.head else { return [] }
+            guard rest.prefix(8) == PicturePack.magic else {
+                isBroken = true
+                rest = Data()
+                return []
+            }
+            total = Int(PicturePack.number(rest, 8, 4))
+            rest = Data(rest.dropFirst(PicturePack.head))
+        }
+        var records: [PackNews.Record] = [], at = 0
+        while have < total ?? 0, at + PicturePack.recordHead <= rest.count {
+            let start = at + PicturePack.recordHead, end = start + Int(PicturePack.number(rest, at + 12, 2))
+            guard end <= rest.count else { break }
+            if end > start { records.append(PackNews.Record(name: PicturePack.number(rest, at, 8), data: rest.subdata(in: start..<end))) }
+            at = end
+            have += 1
+        }
+        // Counted from 0 again.
+        if at > 0 { rest = Data(rest.dropFirst(at)) }
+        return records
     }
 }
 

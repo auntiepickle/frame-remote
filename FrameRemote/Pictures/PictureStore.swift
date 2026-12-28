@@ -215,14 +215,14 @@ final class PictureStore {
     }
 
     /// One try, which goes on where the last one broke off; so does the next one when this throws. `tell`: how many bytes are there, and
-    /// how many it will be.
-    func loadPack(for library: PackLibrary, now: Date = Date(),
-                  _ tell: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws {
+    /// how many it will be. `show`: the pictures themselves, each as soon as it is whole; after a break also those from before it.
+    func loadPack(for library: PackLibrary, now: Date = Date(), _ tell: @escaping @MainActor @Sendable (Int, Int) -> Void,
+                  show: (@MainActor @Sendable (PackNews) -> Void)? = nil) async throws {
         await packIsRead()
         guard let packs, let api else { throw FrameError.noAnswer }
         let started = turn
         let frame = try await api()
-        let begun = await packs.open(), mine = begun.turn
+        let begun = await packs.open(isWatched: show != nil), mine = begun.turn
         do {
             let isNew = Mark(), onBytes = self.onBytes
             try await frame.pack(id: begun.id, from: begun.from, have: begun.have) { part in
@@ -236,6 +236,7 @@ final class PictureStore {
                     let (have, size) = try await packs.append(data, mine)
                     await tell(have, size)
                 }
+                if let show, let news = try await packs.news(mine) { await show(news) }
                 return true
             }
             guard started == turn else { throw CancellationError() }

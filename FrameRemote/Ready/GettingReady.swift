@@ -14,12 +14,22 @@ struct ReadySource {
     /// The cartridges, which the page of games asks for when it opens.
     var readGames: @MainActor () async -> Void
     var plan: @MainActor () -> ReadyPlan
-    /// One try, which goes on where the last one broke off. Tells how many bytes are there, and how many it will be.
-    var readPack: @MainActor (_ tell: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws -> Void
+    /// One try, which goes on where the last one broke off. Tells how many bytes are there, and how many it will be; and shows the pictures
+    /// as they come.
+    var readPack: @MainActor (_ tell: @escaping @MainActor @Sendable (Int, Int) -> Void,
+                              _ show: @escaping @MainActor @Sendable (PackNews) -> Void) async throws -> Void
     /// One picture into memory. Returns how many bytes the frame has sent for it.
     var load: @MainActor (PictureRef) async throws -> Int
     /// Asks for the state at once, at every address.
     var tryAgain: @MainActor () -> Void
+    /// All soft pictures that the phone has.
+    var kept: @MainActor () -> PackNews = { PackNews() }
+    /// The picture of what hangs now, by the last state.
+    var hung: @MainActor () -> PictureRef? = { nil }
+    /// This one from memory, and whether it is more than the soft one. Never the card that stands for one that is still being drawn.
+    var here: @MainActor (PictureRef) -> (image: CGImage, isSharp: Bool)? = { _ in nil }
+    /// The same piece from the phone's folder, without asking the frame.
+    var onPhone: @MainActor (PictureRef) async -> CGImage? = { _ in nil }
 }
 
 extension ReadySource {
@@ -30,18 +40,33 @@ extension ReadySource {
                       if store.games.contains(where: { $0.holdsCartridges }) { await GamesArcade.of(store).read(store) }
                   },
                   plan: { ReadyPlan(store) },
-                  readPack: { tell in
+                  readPack: { tell, show in
                       let library = await PackLibrary.of(Array(store.pieces.values))
                       // An earlier start may have fetched it. One that lacks something is renewed now, and not in a few minutes.
                       guard await pictures.packWait(for: library) != nil else { return }
-                      try await pictures.loadPack(for: library, tell)
+                      try await pictures.loadPack(for: library, tell, show: show)
                   },
                   load: { ref in
                       let before = pictures.received
                       _ = try await pictures.load(ref, isUrgent: true)
                       return pictures.received - before
                   },
-                  tryAgain: { store.tryAgain() })
+                  tryAgain: { store.tryAgain() },
+                  kept: {
+                      let records = pictures.soft.pack.records.map { PackNews.Record(name: $0.key, data: $0.value.data) }
+                      return PackNews(total: records.count, have: records.count, records: records)
+                  },
+                  hung: { store.state?.media?.current.map { PictureRef.tile($0.key, t: PictureRef.stamp($0.mtime)) } },
+                  here: { ref in
+                      if pictures.pendingFor(ref) == nil, let image = pictures.exact(ref)?.cgImage { return (image: image, isSharp: true) }
+                      guard let image = pictures.softened(ref)?.cgImage else { return nil }
+                      return (image: image, isSharp: false)
+                  },
+                  onPhone: { ref in
+                      // As it hung there the last time, or else as the lists show it.
+                      if let key = ref.piece, let wall = await pictures.kept(.wall(key, stamp: "", width: nil)) { return wall.cgImage }
+                      return await pictures.kept(ref)?.cgImage
+                  })
     }
 }
 
@@ -72,10 +97,38 @@ final class GettingReady {
         static let held = 45.0
         /// The pictures of a frame that cannot send them in one answer. It draws three to five a second, and has hundreds.
         static let old = 20.0
+        /// The one large picture may keep the others waiting for so long at most. It would come anyway with the sharp ones, only later.
+        static let picture = 3.0
+        /// Between two changes of a number that runs.
+        static let words = 0.3
     }
 
-    /// What hangs on the frame, from the page before.
-    let picture: CGImage?
+    /// How far it is, for the one line below the title.
+    enum Stage: Equatable {
+        case finding
+        /// So many pieces are on the frame.
+        case library(Int)
+        case coming(Int, of: Int)
+        /// The soft ones are here, and the first sharp ones come.
+        case sharp(Int, of: Int)
+
+        /// It says the same, with another number.
+        func isLike(_ other: Stage) -> Bool {
+            switch (self, other) {
+            case (.finding, .finding), (.library, .library), (.coming, .coming), (.sharp, .sharp): return true
+            default: return false
+            }
+        }
+    }
+
+    /// What hangs on the frame: from the page before, from the phone, or from the frame. nil: nobody has it yet.
+    private(set) var picture: CGImage?
+    /// The page before has shown it, with the words below it.
+    let followsQuestion: Bool
+    /// The others, as they come.
+    let wall = ReadyWall()
+    /// As it is shown: a number does not change more often than somebody can read.
+    private(set) var stage = Stage.finding
     private(set) var progress = ReadyProgress()
     private(set) var isDone = false
     /// The last try has failed, and nothing has come since.
@@ -103,11 +156,21 @@ final class GettingReady {
     @ObservationIgnored private var end: Double?
     /// Counted up with every new begin: what an older one still brings is not told.
     @ObservationIgnored private var round = 0
+    @ObservationIgnored private var truth = Stage.finding
+    @ObservationIgnored private var saidAt = 0.0
+    /// Which piece `picture` shows sharply.
+    @ObservationIgnored private var shown: PictureRef?
+    /// It is only the soft one, and gives way to the sharp one.
+    @ObservationIgnored private var isSoft = false
+    @ObservationIgnored private var isSoftening = false
+    @ObservationIgnored private var asking: Task<Void, Never>?
+    @ObservationIgnored private var askedAt: Double?
 
     init(_ source: ReadySource, picture: CGImage? = nil,
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.source = source
         self.picture = picture
+        followsQuestion = picture != nil
         self.pause = pause
     }
 
@@ -134,7 +197,17 @@ final class GettingReady {
                 came()
             }
             if let end, seconds >= end, !isDone { finish() }
+            look()
+            say()
         }
+    }
+
+    /// Before the frame has answered: what hung there the last time, if the phone has a picture of it.
+    func showWhatIsHere() async {
+        guard picture == nil, let ref = source.hung(), let image = await source.onPhone(ref), picture == nil || isSoft else { return }
+        picture = image
+        isSoft = false
+        shown = ref
     }
 
     func tryAgain() {
@@ -154,13 +227,25 @@ final class GettingReady {
         round += 1
         work?.cancel()
         work = nil
+        asking?.cancel()
+        asking = nil
     }
 
     // MARK: What is fetched
 
     private func load(_ mine: Int) async {
         do {
-            try await lists()
+            if source.hasLists() {
+                try await lists()
+                try await answer()
+                askForPicture(mine)
+            } else {
+                // The lists are on their way already.
+                try await answer()
+                askForPicture(mine)
+                try await lists()
+            }
+            try await waitForPicture()
             if !hasSoft {
                 if source.can().contains("pack") {
                     if try await !pack(mine) { try await small() }
@@ -172,6 +257,7 @@ final class GettingReady {
             if Task.isCancelled { return }
             progress.soft.end()
             hasEnough = true
+            allAreHere()
             came()
             // An older frame has one time for all of it. With the soft ones there, nobody has to wait for the rest for ever.
             end = end ?? seconds + Seconds.old
@@ -208,6 +294,7 @@ final class GettingReady {
         let plan = source.plan(), count = Double(plan.pieces.count)
         if !hasSoft { progress.soft.expected = max(1000, count * ReadyProgress.softBytes) }
         progress.sharp.expected = min(Double(ReadyProgress.sharpBytes), Double(plan.first.count) * ReadyProgress.tileBytes)
+        if truth == .finding, !plan.pieces.isEmpty { truth = .library(plan.pieces.count) }
         came()
     }
 
@@ -218,7 +305,8 @@ final class GettingReady {
         while true {
             try await answer()
             do {
-                try await source.readPack { [weak self] have, size in self?.packGrew(have, size, mine) }
+                try await source.readPack({ [weak self] have, size in self?.packGrew(have, size, mine) },
+                                          { [weak self] news in self?.packShows(news, mine) })
                 return true
             } catch let making as PackInTheMaking {
                 try Task.checkCancellation()
@@ -269,15 +357,51 @@ final class GettingReady {
         if isMore { came() }
     }
 
+    private func packShows(_ news: PackNews, _ mine: Int) {
+        guard mine == round, news.total > 0 else { return }
+        if case .coming(let have, let total) = truth, total == news.total {
+            // After a break the first ones may come once more.
+            truth = .coming(max(have, news.have), of: total)
+        } else {
+            truth = .coming(news.have, of: news.total)
+        }
+        wall.hung = source.hung()?.piece
+        if picture == nil, let name = wall.hungName, let record = news.records.first(where: { $0.name == name }) {
+            soften { await PictureReader.still(record.data, longest: 96) }
+        }
+        wall.take(news)
+    }
+
+    private func allAreHere() {
+        switch truth {
+        case .coming(let have, let total):
+            truth = .sharp(have, of: total)
+        case .finding, .library:
+            // Nothing had to come: the phone had them.
+            let kept = source.kept()
+            guard kept.total > 0 else { return }
+            wall.hung = source.hung()?.piece
+            wall.take(kept)
+            truth = .sharp(kept.total, of: kept.total)
+        case .sharp:
+            break
+        }
+    }
+
     private func small() async throws {
         let refs = source.plan().small, end = seconds + Seconds.old
         self.end = end
         progress.soft.expected = Double(refs.count) * ReadyProgress.smallBytes
         progress.soft.done = 0
+        wall.hung = source.hung()?.piece
+        var have = 0
         for ref in refs {
             guard seconds < end else { return }
             if try await one(ref, until: end) != nil {
                 progress.soft.done += ReadyProgress.smallBytes
+                have += 1
+                truth = .coming(have, of: refs.count)
+                if let image = source.here(ref)?.image { wall.add(image, of: ref.piece) }
                 came()
             } else {
                 progress.soft.expected -= ReadyProgress.smallBytes
@@ -319,6 +443,66 @@ final class GettingReady {
         return nil
     }
 
+    // MARK: The large picture
+
+    /// One request, before the pack: beside it, it would take twice as long.
+    private func askForPicture(_ mine: Int) {
+        look()
+        guard askedAt == nil, let ref = source.hung(), ref != shown else { return }
+        askedAt = seconds
+        asking = Task { [weak self, source] in
+            _ = try? await source.load(ref)
+            guard let self, mine == self.round else { return }
+            self.look()
+            self.asking = nil
+        }
+    }
+
+    private func waitForPicture() async throws {
+        while asking != nil, seconds < (askedAt ?? 0) + Seconds.picture { try await wait(Seconds.step) }
+        asking?.cancel()
+        asking = nil
+    }
+
+    /// Takes what there is of the piece that hangs now, and keeps the last one while there is nothing better.
+    private func look() {
+        guard let ref = source.hung(), ref != shown else { return }
+        if picture != nil, shown == nil, !isSoft {
+            // The page before has shown it.
+            shown = ref
+            return
+        }
+        guard let here = source.here(ref) else { return }
+        if here.isSharp {
+            picture = here.image
+            isSoft = false
+            shown = ref
+        } else if picture == nil {
+            soften { here.image }
+        }
+    }
+
+    private func soften(_ image: @escaping @MainActor () async -> CGImage?) {
+        guard !isSoftening else { return }
+        isSoftening = true
+        Task { [weak self] in
+            var smooth: CGImage?
+            if let small = await image() { smooth = await Glow.smooth(small) }
+            guard let self else { return }
+            self.isSoftening = false
+            guard let smooth, self.picture == nil else { return }
+            self.picture = smooth
+            self.isSoft = true
+        }
+    }
+
+    /// Now and then, and at once when there is something else to say.
+    private func say() {
+        guard truth != stage, !truth.isLike(stage) || seconds - saidAt >= Seconds.words else { return }
+        stage = truth
+        saidAt = seconds
+    }
+
     // MARK: Waiting
 
     private func came() {
@@ -346,7 +530,15 @@ final class GettingReady {
 extension GettingReady {
     /// The page, in the words and with the buttons of the way to a frame.
     var page: FindPage {
-        ReadyWords.page(link: link, isLost: isLost, isStuck: isStuck, canOpen: canOpen, mayLeave: mayLeave, isBuilding: isBuilding)
+        ReadyWords.page(link: link, isLost: isLost, isStuck: isStuck, canOpen: canOpen, mayLeave: mayLeave, isBuilding: isBuilding,
+                        stage: stage)
+    }
+
+    /// Its line for VoiceOver, which does not read a running number again and again.
+    var spoken: String {
+        let text = page.text
+        guard case .coming(_, let total) = stage, text == ReadyWords.line(stage) else { return text }
+        return "\(total.formatted()) pictures are on their way"
     }
 }
 
@@ -356,9 +548,9 @@ enum ReadyWords {
     static let openNow = "Open now", openAnyway = "Open anyway", enterPIN = "Enter the PIN"
 
     static func page(link: LinkState, isLost: Bool, isStuck: Bool, canOpen: Bool, mayLeave: Bool = false,
-                     isBuilding: Bool = false) -> FindPage {
+                     isBuilding: Bool = false, stage: GettingReady.Stage = .finding) -> FindPage {
         let open = FindPage.Key(title: canOpen ? openNow : openAnyway, act: .open)
-        var page = FindPage(title: title, text: "Only this once.", second: canOpen || isStuck || mayLeave ? open : nil)
+        var page = FindPage(title: title, text: line(stage), second: canOpen || isStuck || mayLeave ? open : nil)
         page.hasBar = true
         if isStuck { page.main = FindPage.Key(title: Words.tryAgain, act: .again) }
         switch link {
@@ -388,6 +580,17 @@ enum ReadyWords {
             }
         }
         return page
+    }
+
+    /// One line, which gets more exact with everything that is known.
+    static func line(_ stage: GettingReady.Stage) -> String {
+        switch stage {
+        case .finding: return "Finding your library"
+        case .library(let count): return count == 1 ? "1 piece is on your frame" : "\(count.formatted()) pieces are on your frame"
+        case .coming(let have, let total): return "\(have.formatted()) of \(total.formatted())"
+        case .sharp(let have, let total):
+            return (have < total ? "\(have.formatted()) are here. " : "All \(total.formatted()) are here. ") + "Now the first sharp ones."
+        }
     }
 
     private static let lost = "The link broke off. It goes on by itself."
