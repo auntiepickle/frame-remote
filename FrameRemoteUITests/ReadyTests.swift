@@ -40,6 +40,35 @@ final class ReadyTests: XCTestCase {
         take("ready-gallery", app)
     }
 
+    /// The app knows the frame, and the frame can send the pictures since its update. Its answers take some seconds: the page is there
+    /// before the first one, and not the wall.
+    @MainActor
+    func testAKnownFrameAfterItsUpdate() throws {
+        try frame.set(#"{"can": "sharp,anyhost,screen,showfor,uploadonce,large,coverrow"}"#)
+        let first = start(["-testHost", "localhost:8081", "-testOpen", "collection"])
+        waitUntil("the lists are there", 60) { first.buttons["gallery.Quiet shores"].exists }
+        pause(2)
+        first.terminate()
+
+        try frame.set(#"{"reset": true}"#)
+        try frame.set(#"{"delay": 3}"#)
+        let app = XCUIApplication()
+        app.launchArguments = ["-testEmpty"]
+        app.launch()
+        let wall = app.descendants(matching: .any)["wall.picture"].firstMatch
+        waitUntil("the page is there", 30) { self.title(app).exists || wall.exists }
+        XCTAssertFalse(wall.exists, "The wall flashed up before it")
+        take("ready-update", app)
+        try frame.set(#"{"reset": true}"#)
+        waitForWall(app)
+
+        // Once is enough.
+        app.terminate()
+        app.launch()
+        waitUntil("the wall is there again", 30) { self.title(app).exists || wall.exists }
+        XCTAssertFalse(title(app).exists)
+    }
+
     @MainActor
     func testGamesAreThere() {
         let app = start(["-testHost", "localhost:8081", "-testReady", "-testOpen", "games"])

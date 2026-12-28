@@ -7,6 +7,10 @@ final class FrameAPIThatSays: FrameAPIOnlyPack {
     var said: FrameState?
     var list: Arcade?
     var pieces: [Piece]?
+    /// Its answer is on its way.
+    var isSlow = false
+    /// The test is over, and so is every question.
+    var isOver = false
 
     static func state(_ can: String) throws -> FrameState {
         let text = #"{"app": {"name": "Hall", "version": "1.4.0", "can": [\#(can)]}, "media": {}}"#
@@ -24,10 +28,8 @@ final class FrameAPIThatSays: FrameAPIOnlyPack {
     }
 
     override func state() async throws -> FrameState {
-        guard let said else {
-            try await Task.sleep(for: .seconds(600))
-            throw FrameError.noAnswer
-        }
+        while !isOver, isSlow || said == nil { try await Task.sleep(for: .milliseconds(5)) }
+        guard let said, !isOver else { throw FrameError.noAnswer }
         return said
     }
 
@@ -45,6 +47,7 @@ final class OpeningTests: XCTestCase {
     private let record = FrameRecord(name: "Hall", home: FrameAddress(host: "192.0.2.1"))
 
     override func tearDown() async throws {
+        frame.isOver = true
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         Kept(frame: record.id).removeAll()
         try? FileManager.default.removeItem(at: PackFile.place(of: record.id))
@@ -72,6 +75,7 @@ final class OpeningTests: XCTestCase {
         XCTAssertEqual(opening(.fresh, ["large"]), .wall)
         XCTAssertEqual(opening(.fresh, ["pack"], true), .wall)
         XCTAssertEqual(opening(.fresh, ["pack"], nil), .wait)
+        XCTAssertEqual(opening(.asking, ["pack"], true), .wall, "It opens at once")
         XCTAssertEqual(opening(.asking), .wait, "What it could the last time says nothing")
         for link in [LinkState.silent(since: Date()), .pinNeeded, .networkRefused, .unknownName, .starting(phase: nil)] {
             XCTAssertEqual(opening(link), .wall)
@@ -101,24 +105,74 @@ final class OpeningTests: XCTestCase {
         XCTAssertFalse(later.isOpening)
     }
 
-    func testAnOlderFrameAndASilentOneOpenAsBefore() async throws {
-        frame.said = try state(#""large""#)
-        var model = try makeModel()
-        model.start()
-        await model.finishOpening()
-        model.stop()
-        XCTAssertNil(model.ready)
-        XCTAssertFalse(model.isOpening)
-
-        frame.said = nil
-        model = try makeModel()
+    /// The page is there before the answer, and goes on when it comes.
+    func testASlowAnswer() async throws {
+        frame.said = try state(#""pack""#)
+        frame.isSlow = true
+        let model = try makeModel()
         model.start()
         let steps = Box(0)
         await model.finishOpening { _ in steps.value += 1 }
+        XCTAssertEqual(steps.value, 16, "0.8 s")
+        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        let ready = try XCTUnwrap(model.ready)
+        XCTAssertTrue(model.isOpening)
+        XCTAssertEqual(ready.page.title, ReadyWords.title)
+        XCTAssertEqual(ready.progress.shown, 0)
+        frame.isSlow = false
+        let goesOn = await model.askOn(ready)
         model.stop()
+        XCTAssertTrue(goesOn)
+        XCTAssertTrue(model.ready === ready, "The same page")
+        XCTAssertFalse(model.isOpening)
+        XCTAssertNotNil(try makeModel().ready, "Closed during it, it comes again")
+    }
+
+    func testAnOlderFrameOpensAsBefore() async throws {
+        frame.said = try state(#""large""#)
+        frame.isSlow = true
+        let model = try makeModel()
+        model.start()
+        await model.finishOpening { _ in }
+        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        let ready = try XCTUnwrap(model.ready)
+        frame.isSlow = false
+        let goesOn = await model.askOn(ready)
+        model.stop()
+        XCTAssertFalse(goesOn)
         XCTAssertNil(model.ready)
         XCTAssertFalse(model.isOpening)
-        XCTAssertLessThanOrEqual(steps.value, 21, "A second at most")
+
+        // It has said so, and the page does not come at every start.
+        frame.isSlow = true
+        let later = try makeModel()
+        later.start()
+        await later.finishOpening { _ in }
+        later.stop()
+        XCTAssertNil(later.ready)
+        XCTAssertFalse(later.isOpening)
+    }
+
+    func testWithoutAnAnswerTheWaitIsLeftForTheNextStart() async throws {
+        let model = try makeModel()
+        model.start()
+        let steps = Box(0)
+        await model.finishOpening { _ in steps.value += 1 }
+        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        let ready = try XCTUnwrap(model.ready)
+        let goesOn = await model.askOn(ready) { _ in steps.value += 1 }
+        model.stop()
+        XCTAssertFalse(goesOn)
+        XCTAssertNil(model.ready)
+        XCTAssertFalse(model.isOpening)
+        XCTAssertEqual(steps.value, 160, "8 s in all")
+
+        let later = try makeModel()
+        XCTAssertNil(later.ready)
+        later.start()
+        await later.finishOpening { _ in }
+        later.stop()
+        XCTAssertNotNil(later.ready)
     }
 
     /// No page can be opened before the pictures of the phone are in memory.

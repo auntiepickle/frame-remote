@@ -3,10 +3,12 @@ import SwiftUI
 /// What the window shows: the way to a frame, the wait for its pictures, or the frame's wall.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var isReduced
 
     var body: some View {
         @Bindable var model = model
-        Group {
+        // One over the other while they change.
+        ZStack {
             if let store = model.store, let ready = model.ready {
                 ReadyView(store: store, ready: ready).id(store.record.id)
             } else if let store = model.store, model.isOpening {
@@ -19,6 +21,7 @@ struct RootView: View {
                 FindView()
             }
         }
+        .animation(Motion.words(isReduced), value: model.ready == nil)
         .fullScreenCover(item: $model.sheet) { sheet in
             switch sheet {
             case .find: FindView()

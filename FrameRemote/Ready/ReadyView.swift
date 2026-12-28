@@ -32,6 +32,7 @@ private struct ReadySurface: View {
         let page = ready.page
         whole(page)
             .task {
+                guard await model.askOn(ready) else { return }
                 await ready.run()
                 if ready.isDone, !Task.isCancelled { model.goOn(after: ready) }
             }

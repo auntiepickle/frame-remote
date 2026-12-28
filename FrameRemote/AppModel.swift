@@ -17,8 +17,11 @@ final class AppModel {
     /// The frame is new to this phone, and its pictures are on their way: they come before the wall.
     private(set) var ready: GettingReady?
     /// The frame has just been opened, and nothing of it is shown yet: what the phone has is still being read, and a frame without its
-    /// pack on the phone may be one that has it since its update. Ends with `finishOpening`.
+    /// pack on the phone may be one that has it since its update. When its answer takes a while, `ready` is there already, and shows the
+    /// page of the wait. Ends with `finishOpening` or `askOn`.
     private(set) var isOpening = false
+    /// How long it has been waited for the answer.
+    @ObservationIgnored private var openingSeconds = 0.0
     @ObservationIgnored private var looksForPack = false
     /// What is open over the wall, the last one in front.
     private(set) var way: [Place] = []
@@ -48,6 +51,8 @@ final class AppModel {
         static let unready = "gettingReady"
         /// The frames after which somebody has waited already, or did not want to: once is enough.
         static let waited = "hasWaited"
+        /// The frames that have said that they have no pack: their owner need not see the page of the wait at every start.
+        static let withoutPack = "hasNoPack"
     }
 
     init(defaults: UserDefaults = Places.defaults, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) }) {
@@ -175,7 +180,8 @@ final class AppModel {
         defaults.set(store.record.id.uuidString, forKey: Keys.unready)
         // The page asks for the state now and then, and leaves the link to the pictures.
         store.pace = .screen
-        ready = GettingReady(ReadySource(store, pictures), picture: picture)
+        // The page may be there already, and goes on.
+        if ready == nil || !isOpening { ready = GettingReady(ReadySource(store, pictures), picture: picture) }
         isOpening = false
     }
 
@@ -184,39 +190,85 @@ final class AppModel {
     /// What comes after the start, for a frame that is known and has no pack on the phone. Only a frame that answers can say that it has
     /// one. `sparesData` nil: iOS has not said it yet.
     nonisolated static func opening(_ link: LinkState, can: Set<String>, sparesData: Bool?) -> Opening {
+        if sparesData == true { return .wall }
         switch link {
         case .asking: return .wait
         case .fresh:
             guard can.contains("pack") else { return .wall }
-            guard let sparesData else { return .wait }
-            return sparesData ? .wall : .pictures
+            return sparesData == nil ? .wait : .pictures
         case .silent, .starting, .pinNeeded, .networkRefused, .unknownName: return .wall
         }
     }
 
-    /// Before the first page: the soft pictures of the phone are in memory, and it is known whether they have to be fetched. For the latter
-    /// nobody waits longer than a second; what is found out later is fetched quietly.
+    /// In seconds, from the start.
+    enum OpeningTime {
+        static let step = 0.05
+        /// So long there is only the ground. After it comes the page of the wait.
+        static let ground = 0.8
+        /// The frame's first answer takes some seconds on a slow link. Without one by then the app opens as it always did.
+        static let longest = 8.0
+    }
+
+    /// Before the first page: the soft pictures of the phone are in memory, and it is known whether they have to be fetched. If that takes
+    /// longer the page of the wait comes, and goes on with `askOn`.
     func finishOpening(pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) async {
-        guard isOpening, let store else { return }
+        guard isOpening, ready == nil, let store else { return }
         await pictures.packIsRead()
-        let id = store.record.id, step = 0.05
-        let mayLack = looksForPack && !PackFile.isThere(for: id) && !waited.contains(id.uuidString)
-        var seconds = 0.0
-        while mayLack, seconds < 1, self.store === store {
+        guard isOpening, ready == nil, self.store === store else { return }
+        let id = store.record.id
+        guard looksForPack, !PackFile.isThere(for: id), !waited.contains(id.uuidString) else {
+            isOpening = false
+            return
+        }
+        let next = await firstAnswer(until: OpeningTime.ground, pause)
+        guard !Task.isCancelled, isOpening, ready == nil, self.store === store else { return }
+        if next == .wait, store.can.contains("pack") || !withoutPack.contains(id.uuidString) {
+            ready = GettingReady(ReadySource(store, pictures))
+        } else {
+            open(with: next)
+        }
+    }
+
+    /// The page of the wait is there. True: the pictures are to be fetched now. False: the page is over.
+    func askOn(_ ready: GettingReady, pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) async -> Bool {
+        guard isOpening else { return self.ready === ready }
+        let next = await firstAnswer(until: OpeningTime.longest, pause)
+        guard !Task.isCancelled, isOpening, self.ready === ready else { return false }
+        open(with: next)
+        return self.ready === ready
+    }
+
+    /// `.wait`: there was none in this time.
+    private func firstAnswer(until end: Double, _ pause: @MainActor (Duration) async throws -> Void) async -> Opening {
+        while isOpening, let store, openingSeconds < end - 0.001 {
             if isInFront {
                 let next = AppModel.opening(store.link, can: store.can, sparesData: knowsNetwork ? sparesData : nil)
-                if next == .pictures { getReady(nil) }
-                if next != .wait { break }
-                seconds += step
+                if next != .wait { return next }
+                openingSeconds += OpeningTime.step
             }
-            do { try await pause(.seconds(step)) } catch { return }
+            do { try await pause(.seconds(OpeningTime.step)) } catch { return .wait }
         }
-        if self.store === store { isOpening = false }
+        return .wait
+    }
+
+    private func open(with next: Opening) {
+        if let store, store.link == .fresh {
+            let id = store.record.id.uuidString
+            withoutPack.removeAll { $0 == id }
+            if !store.can.contains("pack") { withoutPack.append(id) }
+        }
+        if next == .pictures { getReady(nil) } else { ready = nil }
+        isOpening = false
     }
 
     private var waited: [String] {
         get { defaults.stringArray(forKey: Keys.waited) ?? [] }
         set { defaults.set(newValue, forKey: Keys.waited) }
+    }
+
+    private var withoutPack: [String] {
+        get { defaults.stringArray(forKey: Keys.withoutPack) ?? [] }
+        set { defaults.set(newValue, forKey: Keys.withoutPack) }
     }
 
     /// To the wall, whether all has come or somebody does not want to wait.
@@ -236,6 +288,7 @@ final class AppModel {
         Kept(frame: id).removeAll()
         GamesArcade.forget(id)
         waited.removeAll { $0 == id.uuidString }
+        withoutPack.removeAll { $0 == id.uuidString }
         if isInUse, let next = book.current { open(next, pin: Keychain.pin(for: next.id), looksForPack: true) }
         try? FileManager.default.removeItem(at: AppModel.pictures(of: id))
         try? FileManager.default.removeItem(at: PackFile.place(of: id))
@@ -258,6 +311,7 @@ final class AppModel {
         leave()
         self.looksForPack = looksForPack
         isOpening = true
+        openingSeconds = 0
         book.currentID = record.id
         let new = FrameStore(record: record, pin: pin, kept: Kept(frame: record.id), makeAPI: makeAPI, book: book)
         new.onAddress = { [weak self] in self?.outbox.addressChanged(of: record.id) }
@@ -303,6 +357,7 @@ final class AppModel {
         defaults.removeObject(forKey: Keys.hasStarted)
         defaults.removeObject(forKey: Keys.unready)
         defaults.removeObject(forKey: Keys.waited)
+        defaults.removeObject(forKey: Keys.withoutPack)
     }
 
     private func apply(_ arguments: TestArguments) {
