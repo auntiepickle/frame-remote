@@ -182,17 +182,27 @@ final class PictureStore {
 
     // MARK: The pack
 
-    /// Whether the frame has to be asked for the soft pictures of this library.
-    func needsPack(for library: PackLibrary) async -> Bool {
+    /// What the phone has of it is in memory now.
+    func packIsRead() async {
         await reading?.value
-        guard let packs else { return false }
-        return await packs.isOld(for: library, soft.pack)
+    }
+
+    /// In how many seconds the frame has to be asked for the soft pictures of this library. 0: now. nil: there is no need to.
+    func packWait(for library: PackLibrary, now: Date = Date()) async -> Double? {
+        await packIsRead()
+        guard let packs else { return nil }
+        return await packs.wait(for: library, soft.pack, now: now)
+    }
+
+    func needsPack(for library: PackLibrary, now: Date = Date()) async -> Bool {
+        await packWait(for: library, now: now) == 0
     }
 
     /// One try, which goes on where the last one broke off; so does the next one when this throws. `tell`: how many bytes are there, and
     /// how many it will be.
-    func loadPack(for library: PackLibrary, _ tell: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws {
-        await reading?.value
+    func loadPack(for library: PackLibrary, now: Date = Date(),
+                  _ tell: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws {
+        await packIsRead()
         guard let packs, let api else { throw FrameError.noAnswer }
         let started = turn
         let frame = try await api()
@@ -212,8 +222,8 @@ final class PictureStore {
                 return true
             }
             guard started == turn else { throw CancellationError() }
-            guard await isNew.isSet else { return await packs.same(library) }
-            let pack = try await packs.finish(library, mine)
+            guard await isNew.isSet else { return await packs.same(library, now: now) }
+            let pack = try await packs.finish(library, mine, now: now)
             guard started == turn else { throw CancellationError() }
             soft.use(pack)
         } catch {

@@ -12,6 +12,8 @@ final class QuietFill {
         static let calm = 1.0
         /// After a failure, and between two rounds.
         static let rest = 5.0, round = 60.0, longRound = 600.0
+        /// How often it looks between two rounds whether the lists have been read again.
+        static let watch = 5.0
     }
 
     private let store: FrameStore
@@ -31,11 +33,30 @@ final class QuietFill {
     func run() async {
         await store.refreshLists()
         let arcade = GamesArcade.of(store)
-        if arcade.cartridges == nil, store.games.contains(where: { $0.holdsCartridges }) { await arcade.read(store) }
+        if !arcade.isRenewed, store.games.contains(where: { $0.holdsCartridges }) { await arcade.read(store) }
         while !Task.isCancelled {
             let isAll = await round()
-            guard (try? await pause(.seconds(isAll ? Seconds.longRound : Seconds.round))) != nil else { return }
+            guard (try? await rest(isAll ? Seconds.longRound : Seconds.round)) != nil else { return }
         }
+    }
+
+    /// Until the next round, which comes sooner when the library has changed: then as soon as the frame has its new pack.
+    func rest(_ seconds: Double) async throws {
+        var past = 0.0, end = seconds, seen = store.listsAt
+        if let wait = await packWait() { end = min(end, wait) }
+        while past < end {
+            try await pause(.seconds(Seconds.watch))
+            past += Seconds.watch
+            guard store.listsAt != seen else { continue }
+            seen = store.listsAt
+            if let wait = await packWait() { end = min(end, past + wait) }
+        }
+    }
+
+    private func packWait() async -> Double? {
+        guard store.can.contains("pack"), store.listsAt != nil else { return nil }
+        // Not at once again after a try that came to nothing.
+        return await pictures.packWait(for: PackLibrary.of(Array(store.pieces.values))).map { max($0, Seconds.round) }
     }
 
     /// Whether nothing is missing now.

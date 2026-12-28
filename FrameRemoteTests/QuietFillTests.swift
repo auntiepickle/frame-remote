@@ -72,6 +72,36 @@ final class QuietFillTests: XCTestCase {
         }
     }
 
+    /// The pack comes some minutes after a change was seen, and not only with the next long round.
+    func testAChangedLibraryEndsTheRest() async throws {
+        let frame = FrameAPIThatSays(), pictures = PictureStore(folder: place), pack = place.appending(path: "pack")
+        let old = Piece(key: "a", mtime: 1)
+        try await MadePack.lay([(key: "a", t: 1, data: PicturesOnly.png(9, 16))], for: [old], at: pack)
+        pictures.use(folder: place.appending(path: "pictures"), pack: pack)
+        let record = FrameRecord(name: "Hall", home: FrameAddress(host: "192.0.2.1")), kept = Kept(frame: record.id, in: place)
+        let state = try FrameAPIThatSays.state(#""pack""#)
+        frame.said = state
+        kept.write(state, etag: nil, "state")
+        kept.write(Library(pieces: [old], albums: []), etag: nil, "library")
+        let suite = "QuietFillTests", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = FrameStore(record: record, pin: nil, kept: kept, makeAPI: { _, _ in frame }, book: FrameBook(defaults))
+
+        let pauses = Box(0)
+        let fill = QuietFill(store, pictures, pause: { _ in
+            pauses.value += 1
+            guard pauses.value == 10, frame.pieces != nil else { return }
+            await store.refreshLists(now: true)
+        })
+        try await fill.rest(600)
+        XCTAssertEqual(pauses.value, 120, "Nothing has changed")
+
+        pauses.value = 0
+        frame.pieces = [Piece(key: "a", mtime: 2)]
+        try await fill.rest(600)
+        XCTAssertEqual(pauses.value, 46, "50 seconds until it was seen, and three minutes more")
+    }
+
     func testAFailureIsTold() async {
         let fill = makeFill(PictureStore(folder: place))
         do {

@@ -195,7 +195,7 @@ extension NoteStyles {
     }
 }
 
-struct Cartridge: Decodable, Identifiable, Equatable, Sendable {
+struct Cartridge: Codable, Identifiable, Equatable, Sendable {
     var title: String
     @Soft var system: String? = nil
     @Soft var systemName: String? = nil

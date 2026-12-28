@@ -17,15 +17,27 @@ final class GamesArcade {
     @ObservationIgnored private var strange: String?
 
     private static var all: [UUID: GamesArcade] = [:]
+    private nonisolated static let name = "cartridges"
+    @ObservationIgnored private let kept: Kept?
+    /// The list is from this start of the app, and not from the phone.
+    @ObservationIgnored private(set) var isRenewed = false
+
+    /// Begins with the list that `kept` has. Its ids may be old, and the store finds the new one by the name.
+    init(kept: Kept? = nil) {
+        self.kept = kept
+        cartridges = kept?.read([Cartridge].self, GamesArcade.name)?.value
+    }
 
     /// One for each frame: what has been read once is there when the page opens, and is read again behind it.
     static func of(_ store: FrameStore) -> GamesArcade {
         let id = store.record.id
         if let known = all[id] { return known }
-        let new = GamesArcade()
+        let new = GamesArcade(kept: Kept(frame: id))
         all[id] = new
         return new
     }
+
+    static func forget(_ frame: UUID) { all[frame] = nil }
 
     /// The page opens. What became of a pick from before is no longer worth a word.
     func opens(_ store: FrameStore) {
@@ -60,7 +72,11 @@ final class GamesArcade {
         do {
             let all = try await store.api().arcade()
             if Task.isCancelled { return }
-            cartridges = all.cartridges
+            isRenewed = true
+            if cartridges != all.cartridges {
+                cartridges = all.cartridges
+                keep(all.cartridges)
+            }
             heard(all.now)
         } catch {
             if Task.isCancelled { return }
@@ -68,6 +84,11 @@ final class GamesArcade {
             // The PIN was changed on the frame. The store finds that out by its own reads alone, and then asks for it.
             if (error as? FrameError) == .pinNeeded { await store.refreshLists(now: true) }
         }
+    }
+
+    private func keep(_ cartridges: [Cartridge]) {
+        guard let kept else { return }
+        Task.detached { kept.write(cartridges, etag: nil, GamesArcade.name) }
     }
 
     /// The arcade goes from one cartridge to the next by itself, and other phones pick, too.

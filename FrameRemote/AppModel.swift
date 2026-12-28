@@ -16,6 +16,10 @@ final class AppModel {
     private(set) var store: FrameStore?
     /// The frame is new to this phone, and its pictures are on their way: they come before the wall.
     private(set) var ready: GettingReady?
+    /// The frame has just been opened, and nothing of it is shown yet: what the phone has is still being read, and a frame without its
+    /// pack on the phone may be one that has it since its update. Ends with `finishOpening`.
+    private(set) var isOpening = false
+    @ObservationIgnored private var looksForPack = false
     /// What is open over the wall, the last one in front.
     private(set) var way: [Place] = []
     var sheet: Sheet?
@@ -31,6 +35,8 @@ final class AppModel {
     private let makeAPI: FrameStore.MakeAPI
     /// The phone is in a mobile network, or somebody has asked iOS to use little data: nothing is asked for that is only nice to have.
     private(set) var sparesData = false
+    /// Whether iOS has said what `sparesData` tells.
+    @ObservationIgnored private var knowsNetwork = false
     @ObservationIgnored private var isInFront = false
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var gateways: Set<NWEndpoint>?
@@ -40,6 +46,8 @@ final class AppModel {
         static let hasStarted = "hasStarted"
         /// The frame whose pictures were still on their way.
         static let unready = "gettingReady"
+        /// The frames after which somebody has waited already, or did not want to: once is enough.
+        static let waited = "hasWaited"
     }
 
     init(defaults: UserDefaults = Places.defaults, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) }) {
@@ -62,7 +70,7 @@ final class AppModel {
         apply(arguments)
         #endif
         if store == nil, let record = book.current {
-            open(record, pin: Keychain.pin(for: record.id))
+            open(record, pin: Keychain.pin(for: record.id), looksForPack: true)
             // The app was closed while it waited, or iOS has cleared all that it knew: there would be only empty fields. Not when somebody
             // did not want to wait.
             let isCleared = store?.listsAt == nil && store?.state == nil
@@ -98,6 +106,7 @@ final class AppModel {
             Task { @MainActor [weak self] in
                 self?.networkIs(isThere, gateways)
                 if self?.sparesData != isDear { self?.sparesData = isDear }
+                self?.knowsNetwork = true
             }
         }
         monitor.start(queue: DispatchQueue(label: "Network"))
@@ -150,13 +159,14 @@ final class AppModel {
     /// Those that this phone knows besides the one in use.
     var others: [FrameRecord] { book.frames.filter { $0.id != store?.record.id } }
 
-    /// Also for a frame that is known already, with a new address for example.
-    func use(_ record: FrameRecord, pin: String?) {
+    /// Also for a frame that is known already, with a new address for example. `looksForPack`: nobody has said "Yes" to it just now, and
+    /// its pictures may be missing all the same.
+    func use(_ record: FrameRecord, pin: String?, looksForPack: Bool = false) {
         var frames = book.frames
         if let index = frames.firstIndex(where: { $0.id == record.id }) { frames[index] = record } else { frames.append(record) }
         book.frames = frames
         if let pin { Keychain.save(pin, for: record.id) }
-        open(record, pin: pin ?? Keychain.pin(for: record.id))
+        open(record, pin: pin ?? Keychain.pin(for: record.id), looksForPack: looksForPack)
     }
 
     /// After a first connection, right after `use`. Not for a frame of which everything is on the phone. `picture`: what hangs on it.
@@ -166,12 +176,54 @@ final class AppModel {
         // The page asks for the state now and then, and leaves the link to the pictures.
         store.pace = .screen
         ready = GettingReady(ReadySource(store, pictures), picture: picture)
+        isOpening = false
+    }
+
+    enum Opening: Equatable { case wait, wall, pictures }
+
+    /// What comes after the start, for a frame that is known and has no pack on the phone. Only a frame that answers can say that it has
+    /// one. `sparesData` nil: iOS has not said it yet.
+    nonisolated static func opening(_ link: LinkState, can: Set<String>, sparesData: Bool?) -> Opening {
+        switch link {
+        case .asking: return .wait
+        case .fresh:
+            guard can.contains("pack") else { return .wall }
+            guard let sparesData else { return .wait }
+            return sparesData ? .wall : .pictures
+        case .silent, .starting, .pinNeeded, .networkRefused, .unknownName: return .wall
+        }
+    }
+
+    /// Before the first page: the soft pictures of the phone are in memory, and it is known whether they have to be fetched. For the latter
+    /// nobody waits longer than a second; what is found out later is fetched quietly.
+    func finishOpening(pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) async {
+        guard isOpening, let store else { return }
+        await pictures.packIsRead()
+        let id = store.record.id, step = 0.05
+        let mayLack = looksForPack && !PackFile.isThere(for: id) && !waited.contains(id.uuidString)
+        var seconds = 0.0
+        while mayLack, seconds < 1, self.store === store {
+            if isInFront {
+                let next = AppModel.opening(store.link, can: store.can, sparesData: knowsNetwork ? sparesData : nil)
+                if next == .pictures { getReady(nil) }
+                if next != .wait { break }
+                seconds += step
+            }
+            do { try await pause(.seconds(step)) } catch { return }
+        }
+        if self.store === store { isOpening = false }
+    }
+
+    private var waited: [String] {
+        get { defaults.stringArray(forKey: Keys.waited) ?? [] }
+        set { defaults.set(newValue, forKey: Keys.waited) }
     }
 
     /// To the wall, whether all has come or somebody does not want to wait.
     func goOn(after ready: GettingReady) {
         guard self.ready === ready else { return }
         self.ready = nil
+        if let id = store?.record.id.uuidString, !waited.contains(id) { waited.append(id) }
         defaults.removeObject(forKey: Keys.unready)
     }
 
@@ -182,7 +234,9 @@ final class AppModel {
         book.frames.removeAll { $0.id == id }
         Keychain.remove(for: id)
         Kept(frame: id).removeAll()
-        if isInUse, let next = book.current { open(next, pin: Keychain.pin(for: next.id)) }
+        GamesArcade.forget(id)
+        waited.removeAll { $0 == id.uuidString }
+        if isInUse, let next = book.current { open(next, pin: Keychain.pin(for: next.id), looksForPack: true) }
         try? FileManager.default.removeItem(at: AppModel.pictures(of: id))
         try? FileManager.default.removeItem(at: PackFile.place(of: id))
     }
@@ -191,6 +245,7 @@ final class AppModel {
         store?.stop()
         store = nil
         ready = nil
+        isOpening = false
         pictures.use(folder: AppModel.pictures(of: nil))
         pictures.api = nil
         pictures.can = nil
@@ -199,8 +254,10 @@ final class AppModel {
         sheet = nil
     }
 
-    private func open(_ record: FrameRecord, pin: String?) {
+    private func open(_ record: FrameRecord, pin: String?, looksForPack: Bool) {
         leave()
+        self.looksForPack = looksForPack
+        isOpening = true
         book.currentID = record.id
         let new = FrameStore(record: record, pin: pin, kept: Kept(frame: record.id), makeAPI: makeAPI, book: book)
         new.onAddress = { [weak self] in self?.outbox.addressChanged(of: record.id) }
@@ -245,6 +302,7 @@ final class AppModel {
         book.frames = []
         defaults.removeObject(forKey: Keys.hasStarted)
         defaults.removeObject(forKey: Keys.unready)
+        defaults.removeObject(forKey: Keys.waited)
     }
 
     private func apply(_ arguments: TestArguments) {

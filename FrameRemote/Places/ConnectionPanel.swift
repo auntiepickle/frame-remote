@@ -14,7 +14,7 @@ struct ConnectionPanel: View {
             }
             pin
             ForEach(model.others) { frame in
-                FrameLink(title: "Switch to “\(frame.name)”", value: frame.home.text) { model.use(frame, pin: nil) }
+                FrameLink(title: "Switch to “\(frame.name)”", value: frame.home.text) { model.use(frame, pin: nil, looksForPack: true) }
                     .accessibilityIdentifier("connection.switch")
             }
             FrameLink(title: "Add another frame") { model.sheet = .find }.accessibilityIdentifier("connection.add")

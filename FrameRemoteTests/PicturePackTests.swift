@@ -12,6 +12,15 @@ enum MadePack {
         return bytes
     }
 
+    /// On the phone, as after a fetch.
+    static func lay(_ records: [(key: String, t: Int, data: Data)], for pieces: [Piece], at place: URL) async throws {
+        let file = PackFile(place), library = await PackLibrary.of(pieces), bytes = MadePack.bytes(records)
+        let turn = await file.open().turn
+        _ = try await file.begin("one", from: 0, size: bytes.count, turn)
+        _ = try await file.append(bytes, turn)
+        _ = try await file.finish(library, turn, now: Date())
+    }
+
     private static func big(_ number: Int, _ count: Int) -> Data {
         Data((0..<count).reversed().map { UInt8(truncatingIfNeeded: number >> (8 * $0)) })
     }
@@ -136,9 +145,9 @@ final class PackFileTests: XCTestCase {
         return store
     }
 
-    private func load(_ store: PictureStore, _ library: PackLibrary) async -> (any Error)? {
+    private func load(_ store: PictureStore, _ library: PackLibrary, now: Date = Date()) async -> (any Error)? {
         do {
-            try await store.loadPack(for: library) { [weak self] have, _ in self?.told.append(have) }
+            try await store.loadPack(for: library, now: now) { [weak self] have, _ in self?.told.append(have) }
             return nil
         } catch {
             return error
@@ -200,8 +209,6 @@ final class PackFileTests: XCTestCase {
         XCTAssertEqual(store.held(.tile("a", t: 2))?.size.width, 9)
 
         let after = await PackLibrary.of([Piece(key: "a", mtime: 2), Piece(key: "b", mtime: 2)])
-        let needs = await store.needsPack(for: after)
-        XCTAssertTrue(needs)
         // The other one is still being drawn.
         sender.id = "two"
         sender.body = MadePack.bytes([(key: "a", t: 2, data: blue)])
@@ -210,6 +217,47 @@ final class PackFileTests: XCTestCase {
         XCTAssertEqual(store.held(.tile("b", t: 2))?.size.width, 9)
         let again = await store.needsPack(for: after)
         XCTAssertFalse(again, "Not at once: it may take a while")
+    }
+
+    /// The frame builds its pack anew some minutes after a change.
+    func testWhenTheFrameIsAskedAgain() async throws {
+        let start = Date()
+        func after(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
+        let before = await PackLibrary.of([Piece(key: "a", mtime: 1), Piece(key: "b", mtime: 1)])
+        sender.body = MadePack.bytes([(key: "a", t: 1, data: red), (key: "b", t: 1, data: red)])
+        let store = makeStore()
+        var wait = await store.packWait(for: before, now: start)
+        XCTAssertEqual(wait, 0, "There is none at all")
+        _ = await load(store, before, now: start)
+        wait = await store.packWait(for: before, now: after(500))
+        XCTAssertNil(wait)
+
+        let changed = await PackLibrary.of([Piece(key: "a", mtime: 2), Piece(key: "b", mtime: 1)])
+        wait = await store.packWait(for: changed, now: after(500))
+        XCTAssertEqual(try XCTUnwrap(wait), 180, accuracy: 0.1)
+        wait = await store.packWait(for: changed, now: after(501))
+        XCTAssertEqual(try XCTUnwrap(wait), 120, accuracy: 0.1, "It counts from when the change was seen")
+        var needs = await store.needsPack(for: changed, now: after(503.01))
+        XCTAssertTrue(needs)
+
+        // It has not got to it yet, and is asked less and less often.
+        _ = await load(store, changed, now: after(503))
+        wait = await store.packWait(for: changed, now: after(503))
+        XCTAssertEqual(try XCTUnwrap(wait), 180, accuracy: 0.1)
+        _ = await load(store, changed, now: after(510))
+        wait = await store.packWait(for: changed, now: after(510))
+        XCTAssertEqual(try XCTUnwrap(wait), 600, accuracy: 0.1)
+
+        sender.id = "two"
+        sender.body = MadePack.bytes([(key: "a", t: 2, data: blue), (key: "b", t: 1, data: red)])
+        _ = await load(store, changed, now: after(520))
+        wait = await store.packWait(for: changed, now: after(520))
+        XCTAssertNil(wait)
+
+        // One that is gone needs no other pack.
+        let fewer = await PackLibrary.of([Piece(key: "b", mtime: 1)])
+        needs = await store.needsPack(for: fewer, now: after(900))
+        XCTAssertFalse(needs)
     }
 
     func testTheSamePackIsNotFetchedAgain() async {

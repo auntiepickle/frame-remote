@@ -7,8 +7,9 @@ actor PackFile {
     /// stands beside the bytes of another pack.
     private struct About: Codable {
         var whole: String? = nil
-        /// `PackLibrary.tag` of the library that it was asked for with.
+        /// `PackLibrary.tag` of the library that was seen last, and when it was first seen like this.
         var library: String? = nil
+        var changedAt: Date? = nil
         var askedAt: Date? = nil
         var part: String? = nil
         var size = 0
@@ -50,11 +51,38 @@ actor PackFile {
         return pack
     }
 
-    /// Whether the frame has to be asked again. One in which a picture is missing is asked for once an hour: by then it may be drawn.
-    func isOld(for library: PackLibrary, _ pack: PicturePack, now: Date = Date()) -> Bool {
-        guard about.whole != nil, about.library == library.tag, FileManager.default.fileExists(atPath: path(whole)) else { return true }
-        let isLacking = library.times.contains { pack.records[$0.key]?.t != $0.value }
-        return isLacking && (about.askedAt.map { now.timeIntervalSince($0) > 3600 || $0 > now } ?? true)
+    /// In how many seconds the frame has to be asked. 0: now. nil: no picture is missing or out of date. A few minutes after a change the
+    /// frame has built its pack anew, and if it has not, each wait is twice as long as the one before, up to an hour.
+    func wait(for library: PackLibrary, _ pack: PicturePack, now: Date) -> Double? {
+        note(library, now)
+        guard about.whole != nil, FileManager.default.fileExists(atPath: path(whole)) else { return 0 }
+        let isLacking = library.times.contains { name, t in
+            guard let record = pack.records[name] else { return true }
+            // One without a time: a web page.
+            return t != 0 && record.t != t
+        }
+        guard isLacking else { return nil }
+        let changedAt = about.changedAt ?? .distantPast
+        guard let askedAt = about.askedAt, askedAt >= changedAt else {
+            return left(PackFile.soon, since: changedAt, now)
+        }
+        return left(min(3600, max(PackFile.soon, askedAt.timeIntervalSince(changedAt))), since: askedAt, now)
+    }
+
+    private static let soon = 180.0
+
+    private func left(_ wait: Double, since: Date, _ now: Date) -> Double {
+        let past = now.timeIntervalSince(since)
+        // The clock was set back.
+        return past < 0 ? 0 : max(0, wait - past)
+    }
+
+    private func note(_ library: PackLibrary, _ now: Date) {
+        guard about.library != library.tag else { return }
+        // The first one has not changed.
+        about.changedAt = about.library == nil ? .distantPast : now
+        about.library = library.tag
+        save()
     }
 
     // MARK: Writing
@@ -108,7 +136,7 @@ actor PackFile {
 
     /// The answer has ended. If all has come it takes the place of the last one, and from that keeps the pieces of the library that the
     /// new one does not have. Throws `.noAnswer` when something is missing: then it goes on the next time.
-    func finish(_ library: PackLibrary, _ turn: Int) throws -> PicturePack {
+    func finish(_ library: PackLibrary, _ turn: Int, now: Date) throws -> PicturePack {
         try check(turn)
         close()
         guard let id = about.part, let data = try? Data(contentsOf: part), data.count >= about.size else { throw FrameError.noAnswer }
@@ -125,13 +153,13 @@ actor PackFile {
         try pack.bytes.write(to: whole, options: .atomic)
         forgetPart()
         about.whole = id
-        same(library)
+        same(library, now: now)
         return pack
     }
 
     /// The frame has no other one for this library.
-    func same(_ library: PackLibrary, now: Date = Date()) {
-        about.library = library.tag
+    func same(_ library: PackLibrary, now: Date) {
+        note(library, now)
         about.askedAt = now
         save()
     }

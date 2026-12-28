@@ -32,8 +32,8 @@ extension ReadySource {
                   plan: { ReadyPlan(store) },
                   readPack: { tell in
                       let library = await PackLibrary.of(Array(store.pieces.values))
-                      // An earlier start may have fetched it.
-                      guard await pictures.needsPack(for: library) else { return }
+                      // An earlier start may have fetched it. One that lacks something is renewed now, and not in a few minutes.
+                      guard await pictures.packWait(for: library) != nil else { return }
                       try await pictures.loadPack(for: library, tell)
                   },
                   load: { ref in
@@ -88,7 +88,8 @@ final class GettingReady {
     @ObservationIgnored private let source: ReadySource
     @ObservationIgnored private let pause: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var work: Task<Void, Never>?
-    @ObservationIgnored private var hasGames = false, hasSoft = false
+    @ObservationIgnored private var hasGames = false
+    @ObservationIgnored private var hasSoft = false
     /// When the pictures that come one by one have had their time. Then it is over, also if one of them still hangs in the link.
     @ObservationIgnored private var end: Double?
     /// Counted up with every new begin: what an older one still brings is not told.

@@ -9,6 +9,9 @@ struct RootView: View {
         Group {
             if let store = model.store, let ready = model.ready {
                 ReadyView(store: store, ready: ready).id(store.record.id)
+            } else if let store = model.store, model.isOpening {
+                // A moment, and it looks as iOS's own first screen does.
+                Colors.ground.ignoresSafeArea().task(id: ObjectIdentifier(store)) { await model.finishOpening() }
             } else if let store = model.store {
                 // Another frame is another wall: nothing of the last one stays on the screen.
                 WallView(store: store).fillsQuietly(store).id(store.record.id)
