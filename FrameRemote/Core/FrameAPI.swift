@@ -25,6 +25,11 @@ struct Picture: Sendable {
     var key: PieceKey? = nil
 }
 
+/// The frame has no pack yet, and is making one or has its hands full: ask again after so many seconds.
+struct PackInTheMaking: Error, Equatable {
+    let after: Double
+}
+
 /// The answer to `pack`, piece by piece.
 enum PackPart: Sendable {
     /// The name of this pack, at which byte the answer begins, and how many the whole pack has.
@@ -46,7 +51,8 @@ protocol FrameAPI: Sendable {
     func clip(of key: PieceKey, onWall: Bool) async throws -> ClipAnswer
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture
     /// The soft pictures of all pieces, only from a frame whose `app.can` has "pack". `id` and `from`: the rest of one that broke off.
-    /// `take` gets what comes, as it comes, and says whether it wants more. One try: whoever calls goes on where it was.
+    /// `take` gets what comes, as it comes, and says whether it wants more. One try: whoever calls goes on where it was. Throws a
+    /// `PackInTheMaking`, too.
     func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws
 
     /// `once` names the tap, not the request: "Try again" sends the same one, and the frame then acts only once.

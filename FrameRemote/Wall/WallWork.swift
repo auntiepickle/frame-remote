@@ -164,7 +164,8 @@ extension WallSurface {
             .onChange(of: isInSight, initial: true) { store.pace = isInSight ? .wall : .screen }
             // What covers the whole screen may count as its end, and the change above is then not told again.
             .onAppear { store.pace = isInSight ? .wall : .screen }
-            .onDisappear { store.pace = .none }
+            // Under the wait for the pictures the store goes on asking.
+            .onDisappear { if model.ready == nil { store.pace = .none } }
             .sensoryFeedback(.success, trigger: screen.hasArrived) { _, isNew in isNew }
             .onChange(of: WallWords.line(now)) { old, line in
                 // What stands on the capsule at rest has to be said. How far a change is, not at every step.

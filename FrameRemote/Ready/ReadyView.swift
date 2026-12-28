@@ -125,7 +125,7 @@ private struct ReadySurface: View {
 
     private func act(_ act: FindPage.Act) {
         switch act {
-        case .open: model.goOn(after: ready)
+        case .open: model.goOn(after: ready, byHand: true)
         case .again: ready.tryAgain()
         case .pin: model.sheet = .pin
         case .settings: if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }

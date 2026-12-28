@@ -63,9 +63,13 @@ final class GettingReady {
         static let stuck = 15.0
         /// After a try that came to nothing.
         static let rest = 1.0
-        /// While the frame is still making the pack, and how often it is asked.
+        /// When something is wrong that nobody knows.
+        static let tries = 5
+        /// While the frame is still making the pack and does not say when to ask again; and how long it is waited for in all.
         static let busy = 3.0
-        static let busyTries = 5
+        static let building = 40.0
+        /// However it goes on: then one can open the app.
+        static let held = 45.0
         /// The pictures of a frame that cannot send them in one answer. It draws three to five a second, and has hundreds.
         static let old = 20.0
     }
@@ -76,6 +80,10 @@ final class GettingReady {
     private(set) var isDone = false
     /// The last try has failed, and nothing has come since.
     private(set) var isLost = false
+    /// The frame is still making the pack.
+    private(set) var isBuilding = false
+    /// It has taken long already before the first answer, and one may go.
+    var isHeldUp = false
     /// Lists and soft pictures are there.
     private(set) var hasEnough = false
     private(set) var seconds = 0.0
@@ -90,6 +98,7 @@ final class GettingReady {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var hasGames = false
     @ObservationIgnored private var hasSoft = false
+    @ObservationIgnored private var buildingSince: Double?
     /// When the pictures that come one by one have had their time. Then it is over, also if one of them still hangs in the link.
     @ObservationIgnored private var end: Double?
     /// Counted up with every new begin: what an older one still brings is not told.
@@ -104,6 +113,8 @@ final class GettingReady {
 
     var canOpen: Bool { hasEnough && seconds >= Seconds.long }
     var isStuck: Bool { quiet >= Seconds.stuck }
+    /// Not all is there, and nobody is held here for ever.
+    var mayLeave: Bool { isStuck || isHeldUp || seconds >= Seconds.held || (isBuilding && seconds >= Seconds.long) }
 
     /// Until it is done or the page is gone. A second call goes on.
     func run() async {
@@ -116,7 +127,7 @@ final class GettingReady {
             if new != link { link = new }
             guard isInFront else { continue }
             seconds += Seconds.step
-            quiet = isDone ? 0 : quiet + Seconds.step
+            quiet = isDone || isBuilding ? 0 : quiet + Seconds.step
             if progress.lists.done == 0, source.hasGalleries() {
                 // The shorter of the two lists.
                 progress.lists.done = progress.lists.expected * 0.28
@@ -150,13 +161,6 @@ final class GettingReady {
     private func load(_ mine: Int) async {
         do {
             try await lists()
-            if !hasGames {
-                // The page of games tries again by itself.
-                await source.readGames()
-                try Task.checkCancellation()
-                hasGames = true
-                came()
-            }
             if !hasSoft {
                 if source.can().contains("pack") {
                     if try await !pack(mine) { try await small() }
@@ -169,6 +173,15 @@ final class GettingReady {
             progress.soft.end()
             hasEnough = true
             came()
+            // An older frame has one time for all of it. With the soft ones there, nobody has to wait for the rest for ever.
+            end = end ?? seconds + Seconds.old
+            if !hasGames {
+                // The page of games tries again by itself.
+                await source.readGames()
+                try Task.checkCancellation()
+                hasGames = true
+                came()
+            }
             try await sharp()
             try Task.checkCancellation()
             finish()
@@ -201,18 +214,20 @@ final class GettingReady {
     /// False: there is none to be had now, and the pictures have to come one by one.
     private func pack(_ mine: Int) async throws -> Bool {
         var refusals = 0
+        defer { if mine == round { isBuilding = false } }
         while true {
             try await answer()
             do {
                 try await source.readPack { [weak self] have, size in self?.packGrew(have, size, mine) }
                 return true
+            } catch let making as PackInTheMaking {
+                try Task.checkCancellation()
+                if try await !waitsForTheFrame(making.after) { return false }
             } catch let error as FrameError {
                 try Task.checkCancellation()
                 switch error {
                 case .busy, .starting:
-                    refusals += 1
-                    if refusals >= Seconds.busyTries { return false }
-                    try await wait(Seconds.busy)
+                    if try await !waitsForTheFrame(Seconds.busy) { return false }
                 case .refused, .notAFrame, .unreadable:
                     refusals += 1
                     if refusals >= 2 { return false }
@@ -224,14 +239,27 @@ final class GettingReady {
             } catch {
                 try Task.checkCancellation()
                 refusals += 1
-                if refusals >= Seconds.busyTries { return false }
+                if refusals >= Seconds.tries { return false }
                 try await wait(Seconds.rest)
             }
         }
     }
 
+    /// False: it has been waited long enough.
+    private func waitsForTheFrame(_ after: Double) async throws -> Bool {
+        let since = buildingSince ?? seconds
+        buildingSince = since
+        let left = since + Seconds.building - seconds
+        guard left > 0.1 else { return false }
+        isLost = false
+        isBuilding = true
+        try await wait(min(after, left))
+        return true
+    }
+
     private func packGrew(_ have: Int, _ size: Int, _ mine: Int) {
         guard mine == round else { return }
+        isBuilding = false
         let isMore = Double(have) > progress.soft.done
         progress.soft.expected = Double(size)
         progress.soft.done = Double(have)
@@ -255,7 +283,6 @@ final class GettingReady {
     }
 
     private func sharp() async throws {
-        // An older frame has one time for both. With the soft ones there, nobody has to wait for these for ever.
         let refs = source.plan().first, end = self.end ?? seconds + Seconds.old
         self.end = end
         progress.sharp.expected = min(Double(ReadyProgress.sharpBytes), Double(refs.count) * ReadyProgress.tileBytes)
@@ -316,7 +343,7 @@ final class GettingReady {
 extension GettingReady {
     /// The page, in the words and with the buttons of the way to a frame.
     var page: FindPage {
-        ReadyWords.page(link: link, isLost: isLost, isStuck: isStuck, canOpen: canOpen)
+        ReadyWords.page(link: link, isLost: isLost, isStuck: isStuck, canOpen: canOpen, mayLeave: mayLeave, isBuilding: isBuilding)
     }
 }
 
@@ -325,9 +352,10 @@ enum ReadyWords {
     static let title = "Getting your pictures"
     static let openNow = "Open now", openAnyway = "Open anyway", enterPIN = "Enter the PIN"
 
-    static func page(link: LinkState, isLost: Bool, isStuck: Bool, canOpen: Bool) -> FindPage {
+    static func page(link: LinkState, isLost: Bool, isStuck: Bool, canOpen: Bool, mayLeave: Bool = false,
+                     isBuilding: Bool = false) -> FindPage {
         let open = FindPage.Key(title: canOpen ? openNow : openAnyway, act: .open)
-        var page = FindPage(title: title, text: "Only this once.", second: canOpen || isStuck ? open : nil)
+        var page = FindPage(title: title, text: "Only this once.", second: canOpen || isStuck || mayLeave ? open : nil)
         page.hasBar = true
         if isStuck { page.main = FindPage.Key(title: Words.tryAgain, act: .again) }
         switch link {
@@ -348,7 +376,13 @@ enum ReadyWords {
         case .silent:
             page.text = lost
         case .asking, .fresh:
-            if isLost { page.text = lost } else if isStuck { page.text = "Nothing has come for a while." }
+            if isLost {
+                page.text = lost
+            } else if isBuilding {
+                page.text = "Your frame is getting them ready."
+            } else if isStuck {
+                page.text = "Nothing has come for a while."
+            }
         }
         return page
     }

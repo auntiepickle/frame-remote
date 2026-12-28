@@ -260,6 +260,39 @@ final class PackFileTests: XCTestCase {
         XCTAssertFalse(needs)
     }
 
+    /// Right after the first connection the frame is still drawing some.
+    func testWhatWasNotDrawnYetComesSoon() async throws {
+        let start = Date(), library = await PackLibrary.of([Piece(key: "a", mtime: 1), Piece(key: "b", mtime: 1)])
+        sender.body = MadePack.bytes([(key: "a", t: 1, data: red)])
+        let store = makeStore()
+        _ = await load(store, library, now: start)
+        var wait = await store.packWait(for: library, now: start)
+        XCTAssertEqual(try XCTUnwrap(wait), 180, accuracy: 0.1)
+        _ = await load(store, library, now: start.addingTimeInterval(400))
+        wait = await store.packWait(for: library, now: start.addingTimeInterval(400))
+        XCTAssertEqual(try XCTUnwrap(wait), 400, accuracy: 0.1, "Less and less often")
+    }
+
+    /// The frame still has the same one, and it comes all the same.
+    func testADamagedOneIsFetchedAgain() async throws {
+        let library = await PackLibrary.of([Piece(key: "a", mtime: 1), Piece(key: "b", mtime: 1)])
+        sender.body = MadePack.bytes([(key: "a", t: 1, data: red), (key: "b", t: 1, data: blue)])
+        _ = await load(makeStore(), library)
+        let whole = place.appending(path: "pack/whole")
+        try Data(contentsOf: whole).dropLast(4).write(to: whole)
+
+        let store = makeStore()
+        let needs = await store.needsPack(for: library)
+        XCTAssertTrue(needs)
+        XCTAssertNotNil(store.held(.tile("a", t: 1)), "What can be read of it is shown")
+        XCTAssertNil(store.held(.tile("b", t: 1)))
+        let failure = await load(store, library)
+        XCTAssertNil(failure)
+        XCTAssertNotNil(store.held(.tile("b", t: 1)))
+        let later = await makeStore().needsPack(for: library)
+        XCTAssertFalse(later)
+    }
+
     func testTheSamePackIsNotFetchedAgain() async {
         let library = await PackLibrary.of([Piece(key: "a", mtime: 1)])
         sender.body = MadePack.bytes([(key: "a", t: 1, data: red)])
@@ -269,6 +302,14 @@ final class PackFileTests: XCTestCase {
         _ = await load(store, more)
         XCTAssertEqual(sender.sent, sent)
         XCTAssertNotNil(store.held(.tile("a", t: 1)))
+    }
+
+    func testTheBytesAreASignOfLife() async {
+        let library = await PackLibrary.of([Piece(key: "a", mtime: 1)]), store = makeStore(), signs = Box(0)
+        sender.body = MadePack.bytes([(key: "a", t: 1, data: red)])
+        store.onBytes = { signs.value += 1 }
+        _ = await load(store, library)
+        XCTAssertGreaterThan(signs.value, 1)
     }
 
     func testABrokenOneIsThrownAway() async {

@@ -20,6 +20,9 @@ final class PictureStore {
     /// The entry of the library with this key: `.page` depends on what the piece is.
     var piece: ((PieceKey) -> Piece?)?
 
+    /// Called with each part of a pack: the frame is there, whatever else it does not answer.
+    var onBytes: (@MainActor @Sendable () -> Void)?
+
     let queue = PictureQueue()
     /// One of every piece, for the time until a sharper one is there.
     let soft = SoftPictures()
@@ -30,6 +33,8 @@ final class PictureStore {
     private var reading: Task<Void, Never>?
     private var memory = PictureMemory(limit: 64_000_000)
     private var pending: [String: Pending] = [:]
+    /// Those that `fetch` found still being drawn, and when.
+    private var drawing: [PictureRef: Date] = [:]
     private var clips: [(name: String, frames: Frames)] = []
     private var walls: [PieceKey: (stamp: String, width: Int)] = [:]
     private var inSight: PieceKey?
@@ -174,10 +179,19 @@ final class PictureStore {
             if await folder.has(ref.name, .pictures) { return true }
             let picture = try await ask(path, query)
             guard started == turn else { throw CancellationError() }
-            guard picture.pendingFor == nil else { return false }
+            guard picture.pendingFor == nil else {
+                drawing[ref] = Date()
+                return false
+            }
+            drawing[ref] = nil
             await folder.write(picture.data, ref.name, .pictures)
             return true
         }
+    }
+
+    /// The frame was asked for it a short time ago and is drawing it. Each time that it is asked it may begin anew.
+    func isBeingDrawn(_ ref: PictureRef, now: Date) -> Bool {
+        drawing[ref].map { abs(now.timeIntervalSince($0)) < 600 } ?? false
     }
 
     // MARK: The pack
@@ -208,8 +222,9 @@ final class PictureStore {
         let frame = try await api()
         let begun = await packs.open(), mine = begun.turn
         do {
-            let isNew = Mark()
+            let isNew = Mark(), onBytes = self.onBytes
             try await frame.pack(id: begun.id, from: begun.from) { part in
+                await onBytes?()
                 switch part {
                 case .head(let id, let from, let size):
                     guard try await packs.begin(id, from: from, size: size, mine) else { return false }
@@ -362,6 +377,7 @@ final class PictureStore {
     private func forgetAll() {
         forgetMemory()
         pending = [:]
+        drawing = [:]
         walls = [:]
         unsure = nil
     }

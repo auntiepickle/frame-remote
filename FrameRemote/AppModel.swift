@@ -23,6 +23,8 @@ final class AppModel {
     /// How long it has been waited for the answer.
     @ObservationIgnored private var openingSeconds = 0.0
     @ObservationIgnored private var looksForPack = false
+    /// The frame has answered once and could have sent its pack: what was to be decided then has been decided.
+    @ObservationIgnored private var hasLooked = false
     /// What is open over the wall, the last one in front.
     private(set) var way: [Place] = []
     var sheet: Sheet?
@@ -37,8 +39,12 @@ final class AppModel {
     private let defaults: UserDefaults
     private let makeAPI: FrameStore.MakeAPI
     /// The phone is in a mobile network, or somebody has asked iOS to use little data: nothing is asked for that is only nice to have.
-    private(set) var sparesData = false
-    /// Whether iOS has said what `sparesData` tells.
+    var sparesData: Bool { isExpensive || isConstrained }
+    /// Mobile data or a hotspot. The soft pictures come all the same, for all of them together are no larger than one photo.
+    private(set) var isExpensive = false
+    /// Low Data Mode: nothing comes that nobody has asked for.
+    private(set) var isConstrained = false
+    /// Whether iOS has said what these two tell.
     @ObservationIgnored private var knowsNetwork = false
     @ObservationIgnored private var isInFront = false
     @ObservationIgnored private var monitor: NWPathMonitor?
@@ -53,6 +59,8 @@ final class AppModel {
         static let waited = "hasWaited"
         /// The frames that have said that they have no pack: their owner need not see the page of the wait at every start.
         static let withoutPack = "hasNoPack"
+        /// When the page of the wait was there last and no answer came, by the frame.
+        static let inVain = "waitedInVain"
     }
 
     init(defaults: UserDefaults = Places.defaults, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) }) {
@@ -107,10 +115,11 @@ final class AppModel {
         self.monitor = monitor
         monitor.pathUpdateHandler = { [weak self] path in
             let isThere = path.status == .satisfied, gateways = Set(path.gateways)
-            let isDear = path.isExpensive || path.isConstrained
+            let isExpensive = path.isExpensive, isConstrained = path.isConstrained
             Task { @MainActor [weak self] in
                 self?.networkIs(isThere, gateways)
-                if self?.sparesData != isDear { self?.sparesData = isDear }
+                if self?.isExpensive != isExpensive { self?.isExpensive = isExpensive }
+                if self?.isConstrained != isConstrained { self?.isConstrained = isConstrained }
                 self?.knowsNetwork = true
             }
         }
@@ -183,19 +192,31 @@ final class AppModel {
         // The page may be there already, and goes on.
         if ready == nil || !isOpening { ready = GettingReady(ReadySource(store, pictures), picture: picture) }
         isOpening = false
+        hasLooked = true
+    }
+
+    /// The frame answers. If that was too late for `finishOpening`, or the frame has got its update since, the wait comes now, as long as
+    /// nobody is busy with something else.
+    private func lookAgain(_ store: FrameStore) {
+        guard self.store === store, looksForPack, !hasLooked, !isOpening, store.link == .fresh, store.can.contains("pack") else { return }
+        hasLooked = true
+        let id = store.record.id
+        guard ready == nil, way.isEmpty, sheet == nil, store.going == nil, store.notice == nil, knowsNetwork, !isConstrained,
+              !PackFile.isThere(for: id), !waited.contains(id.uuidString) else { return }
+        getReady(nil)
     }
 
     enum Opening: Equatable { case wait, wall, pictures }
 
     /// What comes after the start, for a frame that is known and has no pack on the phone. Only a frame that answers can say that it has
-    /// one. `sparesData` nil: iOS has not said it yet.
-    nonisolated static func opening(_ link: LinkState, can: Set<String>, sparesData: Bool?) -> Opening {
-        if sparesData == true { return .wall }
+    /// one. `isConstrained` nil: iOS has not said it yet.
+    nonisolated static func opening(_ link: LinkState, can: Set<String>, isConstrained: Bool?) -> Opening {
+        if isConstrained == true { return .wall }
         switch link {
         case .asking: return .wait
         case .fresh:
             guard can.contains("pack") else { return .wall }
-            return sparesData == nil ? .wait : .pictures
+            return isConstrained == nil ? .wait : .pictures
         case .silent, .starting, .pinNeeded, .networkRefused, .unknownName: return .wall
         }
     }
@@ -205,8 +226,13 @@ final class AppModel {
         static let step = 0.05
         /// So long there is only the ground. After it comes the page of the wait.
         static let ground = 0.8
-        /// The frame's first answer takes some seconds on a slow link. Without one by then the app opens as it always did.
-        static let longest = 8.0
+        /// Then the page has a button to go on without the pictures.
+        static let leave = 3.0
+        /// The frame's first answer takes some seconds on a slow link, and when it is lost the next one is asked for after eleven. Without
+        /// one by then the app opens as it always did.
+        static let longest = 16.0
+        /// So long the page does not come before the answer again, when there was none the last time.
+        static let vain = 86_400.0
     }
 
     /// Before the first page: the soft pictures of the phone are in memory, and it is known whether they have to be fetched. If that takes
@@ -222,7 +248,8 @@ final class AppModel {
         }
         let next = await firstAnswer(until: OpeningTime.ground, pause)
         guard !Task.isCancelled, isOpening, ready == nil, self.store === store else { return }
-        if next == .wait, store.can.contains("pack") || !withoutPack.contains(id.uuidString) {
+        let wasInVain = inVain[id.uuidString].map { abs($0.timeIntervalSinceNow) < OpeningTime.vain } ?? false
+        if next == .wait, !wasInVain, store.can.contains("pack") || !withoutPack.contains(id.uuidString) {
             ready = GettingReady(ReadySource(store, pictures))
         } else {
             open(with: next)
@@ -234,6 +261,10 @@ final class AppModel {
         guard isOpening else { return self.ready === ready }
         let next = await firstAnswer(until: OpeningTime.longest, pause)
         guard !Task.isCancelled, isOpening, self.ready === ready else { return false }
+        if let store {
+            let isInVain = next == .wait || store.link.isLost
+            inVain[store.record.id.uuidString] = isInVain ? Date() : nil
+        }
         open(with: next)
         return self.ready === ready
     }
@@ -242,9 +273,10 @@ final class AppModel {
     private func firstAnswer(until end: Double, _ pause: @MainActor (Duration) async throws -> Void) async -> Opening {
         while isOpening, let store, openingSeconds < end - 0.001 {
             if isInFront {
-                let next = AppModel.opening(store.link, can: store.can, sparesData: knowsNetwork ? sparesData : nil)
+                let next = AppModel.opening(store.link, can: store.can, isConstrained: knowsNetwork ? isConstrained : nil)
                 if next != .wait { return next }
                 openingSeconds += OpeningTime.step
+                if openingSeconds > OpeningTime.leave - 0.001, let ready, !ready.isHeldUp { ready.isHeldUp = true }
             }
             do { try await pause(.seconds(OpeningTime.step)) } catch { return .wait }
         }
@@ -271,11 +303,19 @@ final class AppModel {
         set { defaults.set(newValue, forKey: Keys.withoutPack) }
     }
 
-    /// To the wall, whether all has come or somebody does not want to wait.
-    func goOn(after ready: GettingReady) {
+    private var inVain: [String: Date] {
+        get { defaults.dictionary(forKey: Keys.inVain) as? [String: Date] ?? [:] }
+        set { defaults.set(newValue, forKey: Keys.inVain) }
+    }
+
+    /// To the wall. `byHand`: somebody does not want to wait. Then the wait does not come again; and neither when the pack has come. But a
+    /// frame that was still making it gets another chance at the next start.
+    func goOn(after ready: GettingReady, byHand: Bool = false) {
         guard self.ready === ready else { return }
         self.ready = nil
-        if let id = store?.record.id.uuidString, !waited.contains(id) { waited.append(id) }
+        isOpening = false
+        hasLooked = true
+        if let id = store?.record.id, byHand || PackFile.isThere(for: id), !waited.contains(id.uuidString) { waited.append(id.uuidString) }
         defaults.removeObject(forKey: Keys.unready)
     }
 
@@ -289,6 +329,7 @@ final class AppModel {
         GamesArcade.forget(id)
         waited.removeAll { $0 == id.uuidString }
         withoutPack.removeAll { $0 == id.uuidString }
+        inVain[id.uuidString] = nil
         if isInUse, let next = book.current { open(next, pin: Keychain.pin(for: next.id), looksForPack: true) }
         try? FileManager.default.removeItem(at: AppModel.pictures(of: id))
         try? FileManager.default.removeItem(at: PackFile.place(of: id))
@@ -303,6 +344,7 @@ final class AppModel {
         pictures.api = nil
         pictures.can = nil
         pictures.piece = nil
+        pictures.onBytes = nil
         way = []
         sheet = nil
     }
@@ -312,12 +354,15 @@ final class AppModel {
         self.looksForPack = looksForPack
         isOpening = true
         openingSeconds = 0
+        hasLooked = false
         book.currentID = record.id
         let new = FrameStore(record: record, pin: pin, kept: Kept(frame: record.id), makeAPI: makeAPI, book: book)
         new.onAddress = { [weak self] in self?.outbox.addressChanged(of: record.id) }
-        new.onFresh = { [weak self] in
+        new.onFresh = { [weak self, weak new] in
             guard let self else { return }
             Task { await self.outbox.refresh() }
+            // When the store is through with this answer.
+            Task { if let new { self.lookAgain(new) } }
         }
         new.onPINNeeded = { [weak self] in self?.sheet = .pin }
         new.onState = { [weak self] state, askedAt in self?.pictures.wallShows(state.pieceInSight, askedAt: askedAt) }
@@ -334,6 +379,7 @@ final class AppModel {
         }
         pictures.can = { [weak store] in store?.can ?? [] }
         pictures.piece = { [weak store] key in store?.pieces[key] }
+        pictures.onBytes = { [weak store] in store?.heardBytes() }
     }
 
     /// Two frames can have pieces of the same name, so each has a folder of its own.
@@ -358,6 +404,7 @@ final class AppModel {
         defaults.removeObject(forKey: Keys.unready)
         defaults.removeObject(forKey: Keys.waited)
         defaults.removeObject(forKey: Keys.withoutPack)
+        defaults.removeObject(forKey: Keys.inVain)
     }
 
     private func apply(_ arguments: TestArguments) {

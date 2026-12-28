@@ -128,7 +128,9 @@ actor FrameClient: FrameAPI {
               let size = http.value(forHTTPHeaderField: "X-EO2-Pack-Size").flatMap({ Int($0) }), size > 0 else {
             var words = Data()
             while words.count < 4096, let byte = try? await rest.next() { words.append(byte) }
-            throw FrameClient.problem(status: reply.status, type: reply.type, data: words)
+            let problem = FrameClient.problem(status: reply.status, type: reply.type, data: words)
+            if problem == .busy { throw PackInTheMaking(after: min(30, max(1, reply.retryAfter ?? 3))) }
+            throw problem
         }
         let start = http.value(forHTTPHeaderField: "X-EO2-Pack-From").flatMap { Int($0) } ?? 0
         guard try await take(.head(id: name, from: start, size: size)) else { return }

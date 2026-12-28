@@ -198,7 +198,6 @@ final class FrameClientTests: XCTestCase {
 
     func testNoPack() async {
         let expected: [(StubProtocol.Reply, FrameError)] = [
-            (.json(503, #"{"ok":false,"busy":true,"msg":"soon"}"#, ["Retry-After": "5"]), .busy),
             (.plain(404, "not found"), .refused(status: 404, message: "not found")),
             (.answer(200, "text/html", [:], Data("<p>Welcome</p>".utf8)), .notAFrame),
             (.failure(.timedOut), .noAnswer)
@@ -207,6 +206,19 @@ final class FrameClientTests: XCTestCase {
             let client = makeClient(reply)
             let found = await failure { try await client.pack(id: nil, from: 0) { _ in true } }
             XCTAssertEqual(found, error)
+        }
+    }
+
+    func testAPackInTheMaking() async {
+        let expected: [([String: String], Double)] = [(["Retry-After": "5"], 5), (["Retry-After": "900"], 30), ([:], 3)]
+        for (header, after) in expected {
+            let client = makeClient(.json(503, #"{"ok":false,"busy":true,"msg":"soon"}"#, header))
+            do {
+                try await client.pack(id: nil, from: 0) { _ in true }
+                XCTFail("There is none")
+            } catch {
+                XCTAssertEqual(error as? PackInTheMaking, PackInTheMaking(after: after))
+            }
         }
     }
 

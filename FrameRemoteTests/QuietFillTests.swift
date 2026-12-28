@@ -53,6 +53,58 @@ final class QuietFillTests: XCTestCase {
         XCTAssertNil(pictures.queue.onUrgent)
     }
 
+    /// The same for a tap that is sent.
+    func testItMakesWayForAChange() async throws {
+        let record = FrameRecord(name: "Hall", home: FrameAddress(host: "192.0.2.1")), frame = self.frame
+        let kept = Kept(frame: record.id, in: place)
+        kept.write(Library(pieces: [Piece(key: "a", mtime: 1)], albums: []), etag: nil, "library")
+        let store = FrameStore(record: record, pin: nil, kept: kept, makeAPI: { _, _ in frame })
+        let fill = QuietFill(store, PictureStore(folder: place), pause: { _ in
+            await Task.yield()
+            try Task.checkCancellation()
+        })
+        let tries = Box(0)
+        let quiet = Task {
+            try await fill.quietly { () -> Int in
+                tries.value += 1
+                if tries.value == 1 { try await Task.sleep(for: .seconds(60)) }
+                return tries.value
+            }
+        }
+        await until { tries.value == 1 }
+        store.setHeart(true, "a")
+        let last = try await quiet.value
+        XCTAssertEqual(last, 2)
+        XCTAssertNil(store.onSending)
+    }
+
+    /// Each question for it lets the frame begin anew.
+    func testWhatIsBeingDrawnIsLeftAlone() async throws {
+        let record = FrameRecord(name: "Hall", home: FrameAddress(host: "192.0.2.1")), frame = self.frame
+        let kept = Kept(frame: record.id, in: place)
+        var piece = Piece(key: "a", type: "scene", mtime: 1)
+        piece.hidden = true
+        kept.write(Library(pieces: [piece], albums: []), etag: nil, "library")
+        let store = FrameStore(record: record, pin: nil, kept: kept, makeAPI: { _, _ in frame })
+        XCTAssertEqual(ReadyPlan(store).all(can: []), [.tile("a", t: 1)])
+        let pictures = PictureStore(folder: place.appending(path: "pictures")), now = Box(Date())
+        pictures.api = { frame }
+        frame.answer = Picture(data: PicturesOnly.png(9, 16), pendingFor: 5)
+        let fill = QuietFill(store, pictures, now: { now.value }, pause: { _ in await Task.yield() })
+        var isAll = await fill.round()
+        XCTAssertTrue(isAll, "Nothing for which it is worth coming again in a minute")
+        XCTAssertEqual(frame.pictures, 1)
+        isAll = await fill.round()
+        XCTAssertEqual(frame.pictures, 1)
+        now.value += 660
+        isAll = await fill.round()
+        XCTAssertEqual(frame.pictures, 2)
+
+        let sparing = QuietFill(store, pictures, getsTiles: false, now: { now.value + 1200 }, pause: { _ in await Task.yield() })
+        isAll = await sparing.round()
+        XCTAssertEqual(frame.pictures, 2, "The pack alone")
+    }
+
     func testItEndsWithItsTask() async {
         let pictures = PictureStore(folder: place), fill = makeFill(pictures)
         let isRunning = Box(false)

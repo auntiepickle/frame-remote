@@ -12,7 +12,9 @@ private final class Stage {
     /// How many tries come to nothing before the lists are there.
     var listFailures = 0
     /// What each try for the pack does; when none is left it comes.
-    var packTries: [FrameError] = []
+    var packTries: [any Error] = []
+    /// Some bytes come all the time, and never all of them.
+    var trickles = false
     /// Nothing comes from a try until the test lets it.
     var holdsPack = false, holdsTiles = false
     var tileBytes = 6500
@@ -48,8 +50,16 @@ private final class Stage {
                                  readPack: { tell in
                                      self.log.append("pack")
                                      if !self.packTries.isEmpty {
-                                         tell(20_000, 50_000)
-                                         throw self.packTries.removeFirst()
+                                         let error = self.packTries.removeFirst()
+                                         if !(error is PackInTheMaking) { tell(20_000, 50_000) }
+                                         throw error
+                                     }
+                                     var have = 1000
+                                     while self.trickles {
+                                         have += 1
+                                         tell(have, 50_000)
+                                         await Task.yield()
+                                         try Task.checkCancellation()
                                      }
                                      tell(30_000, 50_000)
                                      try await self.hold { self.holdsPack }
@@ -168,7 +178,7 @@ final class GettingReadyTests: XCTestCase {
         await ready.run()
         XCTAssertTrue(ready.isDone)
         XCTAssertFalse(ready.canOpen)
-        XCTAssertEqual(stage.log, ["lists", "games", "pack"])
+        XCTAssertEqual(stage.log, ["lists", "pack", "games"])
         XCTAssertEqual(stage.loaded, stage.plan.first)
         XCTAssertGreaterThanOrEqual(ready.seconds, GettingReady.Seconds.least - 0.01)
         XCTAssertLessThan(ready.seconds, 5)
@@ -213,6 +223,24 @@ final class GettingReadyTests: XCTestCase {
         XCTAssertFalse(ready.isLost)
     }
 
+    /// Nothing is wrong, and it would take minutes.
+    func testATrickleHoldsNobody() async {
+        stage.plan = makePlan()
+        stage.trickles = true
+        let ready = stage.makeReady()
+        let button = Box<Double?>(nil)
+        stage.onStep = { [stage] _ in
+            XCTAssertFalse(ready.isStuck)
+            guard button.value == nil, let key = ready.page.second else { return }
+            button.value = ready.seconds
+            XCTAssertEqual(key, FindPage.Key(title: ReadyWords.openAnyway, act: .open))
+            stage.trickles = false
+        }
+        await ready.run()
+        XCTAssertTrue(ready.isDone)
+        XCTAssertEqual(button.value ?? 0, GettingReady.Seconds.held, accuracy: 0.5)
+    }
+
     func testStuckAndTriedAgain() async {
         stage.plan = makePlan()
         stage.holdsPack = true
@@ -237,7 +265,7 @@ final class GettingReadyTests: XCTestCase {
     func testALostLinkGoesOn() async {
         stage.plan = makePlan()
         stage.listFailures = 2
-        stage.packTries = [.noAnswer, .noAnswer, .noAnswer]
+        stage.packTries = [FrameError.noAnswer, FrameError.noAnswer, FrameError.noAnswer]
         let ready = stage.makeReady()
         let wasLost = Box(false)
         stage.onStep = { _ in if ready.isLost { wasLost.value = true } }
@@ -245,7 +273,7 @@ final class GettingReadyTests: XCTestCase {
         XCTAssertTrue(ready.isDone)
         XCTAssertTrue(wasLost.value)
         XCTAssertFalse(ready.isLost)
-        XCTAssertEqual(stage.log, ["lists", "lists", "lists", "games", "pack", "pack", "pack", "pack"])
+        XCTAssertEqual(stage.log, ["lists", "lists", "lists", "pack", "pack", "pack", "pack", "games"])
         XCTAssertFalse(stage.loaded.contains { if case .small = $0 { return true } else { return false } })
     }
 
@@ -305,14 +333,25 @@ final class GettingReadyTests: XCTestCase {
         stage.holdsTiles = false
     }
 
-    /// It would take too long until the pack is made.
+    /// It takes too long until the pack is made. The page says why it waits, and one can go.
     func testAPackThatIsNotMadeYet() async {
         stage.plan = makePlan()
-        stage.packTries = Array(repeating: .busy, count: 50)
+        stage.packTries = Array(repeating: PackInTheMaking(after: 8), count: 50)
         let ready = stage.makeReady()
+        let button = Box<Double?>(nil), text = Box("")
+        stage.onStep = { _ in
+            guard ready.isBuilding else { return }
+            text.value = ready.page.text
+            XCTAssertFalse(ready.isStuck)
+            if button.value == nil, ready.page.second?.act == .open { button.value = ready.seconds }
+        }
         await ready.run()
         XCTAssertTrue(ready.isDone)
-        XCTAssertEqual(stage.log.filter { $0 == "pack" }.count, GettingReady.Seconds.busyTries)
+        XCTAssertFalse(ready.isBuilding)
+        XCTAssertEqual(text.value, "Your frame is getting them ready.")
+        XCTAssertEqual(button.value ?? 0, GettingReady.Seconds.long, accuracy: 0.5)
+        XCTAssertEqual(ready.seconds, GettingReady.Seconds.building, accuracy: 3)
+        XCTAssertEqual(stage.log.filter { $0 == "pack" }.count, 6, "At 0, 8, 16, 24, 32 and 40 seconds")
         XCTAssertEqual(stage.loaded, stage.plan.small + stage.plan.first)
     }
 

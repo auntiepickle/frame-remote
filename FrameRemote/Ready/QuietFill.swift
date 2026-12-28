@@ -19,21 +19,30 @@ final class QuietFill {
     private let store: FrameStore
     private let pictures: PictureStore
     private let pause: @MainActor (Duration) async throws -> Void
+    private let now: @MainActor () -> Date
+    /// The sharp tiles too, and not only the pack.
+    private let getsTiles: Bool
     /// Those that the frame does not have.
     private var without: Set<PictureRef> = []
 
-    init(_ store: FrameStore, _ pictures: PictureStore,
+    init(_ store: FrameStore, _ pictures: PictureStore, getsTiles: Bool = true, now: @escaping @MainActor () -> Date = { Date() },
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.pictures = pictures
         self.pause = pause
+        self.now = now
+        self.getsTiles = getsTiles
     }
 
-    /// For a task that is there only while the app is in front, the link is fresh, and the phone does not spare data.
+    /// For a task that is there only while the app is in front, the link is fresh, and the phone is not in Low Data Mode.
     func run() async {
+        guard (try? await calm()) != nil else { return }
         await store.refreshLists()
         let arcade = GamesArcade.of(store)
-        if !arcade.isRenewed, store.games.contains(where: { $0.holdsCartridges }) { await arcade.read(store) }
+        if !arcade.isRenewed, store.games.contains(where: { $0.holdsCartridges }) {
+            guard (try? await calm()) != nil else { return }
+            await arcade.read(store)
+        }
         while !Task.isCancelled {
             let isAll = await round()
             guard (try? await rest(isAll ? Seconds.longRound : Seconds.round)) != nil else { return }
@@ -59,15 +68,17 @@ final class QuietFill {
         return await pictures.packWait(for: PackLibrary.of(Array(store.pieces.values))).map { max($0, Seconds.round) }
     }
 
-    /// Whether nothing is missing now.
+    /// Whether nothing is missing now but what the frame is still drawing.
     func round() async -> Bool {
         var isAll = await pack()
+        guard getsTiles else { return isAll }
         var failures = 0
         for ref in ReadyPlan(store).all(can: store.can) where !without.contains(ref) {
             if Task.isCancelled || failures > 2 { return false }
+            if pictures.isBeingDrawn(ref, now: now()) { continue }
             if await pictures.isKept(ref) { continue }
             do {
-                if try await !quietly({ [pictures] in try await pictures.fetch(ref) }) { isAll = false }
+                _ = try await quietly { [pictures] in try await pictures.fetch(ref) }
                 failures = 0
             } catch is CancellationError {
                 return false
@@ -99,7 +110,8 @@ final class QuietFill {
             } catch is CancellationError {
                 return false
             } catch {
-                guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
+                let wait = (error as? PackInTheMaking)?.after ?? Seconds.rest
+                guard (try? await pause(.seconds(wait))) != nil else { return false }
             }
         }
         return false
@@ -112,7 +124,11 @@ final class QuietFill {
             try await calm()
             let task = Task { try await work() }
             pictures.queue.onUrgent = { task.cancel() }
-            defer { pictures.queue.onUrgent = nil }
+            store.onSending = { task.cancel() }
+            defer {
+                pictures.queue.onUrgent = nil
+                store.onSending = nil
+            }
             do {
                 return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
             } catch {
@@ -127,7 +143,7 @@ final class QuietFill {
         while since < Seconds.calm {
             try await pause(.seconds(Seconds.look))
             // What was sent to the wall is waited for, too.
-            since = pictures.queue.isCalm && store.going == nil ? since + Seconds.look : 0
+            since = pictures.queue.isCalm && !store.isSending && store.going == nil ? since + Seconds.look : 0
         }
     }
 }
@@ -145,9 +161,9 @@ private struct FillsQuietly: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             // Apart, so that nothing else is made anew with it.
-            Color.clear.task(id: phase == .active && store.link == .fresh && !model.sparesData) {
-                guard phase == .active, store.link == .fresh, !model.sparesData else { return }
-                await QuietFill(store, model.pictures).run()
+            Color.clear.task(id: [phase == .active && store.link == .fresh && !model.isConstrained, model.isExpensive]) {
+                guard phase == .active, store.link == .fresh, !model.isConstrained else { return }
+                await QuietFill(store, model.pictures, getsTiles: !model.isExpensive).run()
             }
         }
     }

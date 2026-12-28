@@ -96,6 +96,18 @@ final class ReadyTests: XCTestCase {
         waitForWall(app)
     }
 
+    /// The frame has just got its update, and is still making the pack.
+    @MainActor
+    func testTheFrameIsNotReadyYet() throws {
+        try frame.set(#"{"busy": {"path": "/pictures.pack", "times": 5}}"#)
+        let app = start(["-testHost", "localhost:8081", "-testReady"])
+        XCTAssertTrue(title(app).waitForExistence(timeout: 30))
+        let line = app.staticTexts["Your frame is getting them ready."]
+        waitUntil("the page says why", 20) { line.exists }
+        take("ready-building", app)
+        waitForWall(app)
+    }
+
     /// The answer with the pictures breaks off twice, and goes on where it was. What is shown never goes back.
     @MainActor
     func testACutLink() throws {

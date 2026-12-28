@@ -64,6 +64,8 @@ final class FrameStore {
     @ObservationIgnored var onFresh: (() -> Void)?
     /// Each new /state as the frame sent it, and when it was asked for. Before any screen sees it.
     @ObservationIgnored var onState: ((FrameState, Date) -> Void)?
+    /// Something is about to be sent: whoever uses the link quietly makes way.
+    @ObservationIgnored var onSending: (() -> Void)?
     /// A tap needs the PIN. It is made up for after `unlock`.
     @ObservationIgnored var onPINNeeded: (() -> Void)?
 
@@ -87,6 +89,8 @@ final class FrameStore {
     @ObservationIgnored private var askedAt: Date?
     @ObservationIgnored private var seenAt: Date?
     @ObservationIgnored private var stateKeptAt: Date?
+    /// When bytes of a long answer came the last time.
+    @ObservationIgnored private var aliveAt: Date?
     /// Answers that failed to come, one after the other.
     @ObservationIgnored private var misses = 0
     /// Both addresses are asked again, and until one has answered the PIN goes nowhere.
@@ -179,6 +183,9 @@ final class FrameStore {
     }
 
     func isWaiting(_ mark: Mark) -> Bool { changes.isWaiting(mark) }
+
+    /// Something that was tapped is on its way.
+    var isSending: Bool { !busy.isEmpty }
 
     private static func isListed(_ piece: Piece) -> Bool {
         piece.hidden != true && piece.twinOf == nil && piece.layoutOf == nil && piece.needsConfirm != true
@@ -391,7 +398,20 @@ final class FrameStore {
         }
     }
 
+    /// Part of a long answer has come. On a slow link it takes all the room, and a short answer may be too late beside it: that is no
+    /// silence.
+    func heardBytes() { aliveAt = clock() }
+
+    private var isAlive: Bool {
+        guard let aliveAt else { return false }
+        return (0..<10).contains(clock().timeIntervalSince(aliveAt))
+    }
+
     private func fallSilent() {
+        if isAlive {
+            misses = 1
+            return
+        }
         misses = max(misses, 2)
         doubtAddress()
         if case .silent = link { return }
@@ -495,6 +515,7 @@ final class FrameStore {
     }
 
     func save(settings: [String: JSONValue]) async throws -> FrameSettings {
+        onSending?()
         let new = try await withAPI { try await $0.save(settings: settings) }
         hurry(after: 0.5)
         return new
@@ -655,6 +676,7 @@ final class FrameStore {
             self?.change(name, mark, refusal: refusal, isQuiet: isQuiet, show: show, send: send, done: done, undone: undone)
         }
         guard isReachable(for: name, again) else { return }
+        onSending?()
         let lane = Lane(mark)
         if lane != .wall { drop(lane) }
         notice = nil

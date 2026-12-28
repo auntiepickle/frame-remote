@@ -44,9 +44,16 @@ actor PackFile {
 
     // MARK: Reading
 
-    /// The whole one, and laid over it what has come of the next.
+    /// The whole one, and laid over it what has come of the next. A damaged one is good for what can be read of it, and is taken away, so
+    /// that the frame is asked for it as if there were none.
     func read() -> PicturePack {
-        var pack = (try? Data(contentsOf: whole)).flatMap { PicturePack($0) } ?? PicturePack()
+        let data = try? Data(contentsOf: whole)
+        var pack = data.flatMap { PicturePack($0) } ?? PicturePack()
+        if data != nil, !pack.isWhole {
+            try? FileManager.default.removeItem(at: whole)
+            about.whole = nil
+            save()
+        }
         if about.part != nil, let new = (try? Data(contentsOf: part)).flatMap({ PicturePack($0) }) { pack.take(new) }
         return pack
     }
@@ -62,7 +69,7 @@ actor PackFile {
             return t != 0 && record.t != t
         }
         guard isLacking else { return nil }
-        let changedAt = about.changedAt ?? .distantPast
+        let changedAt = about.changedAt ?? about.askedAt ?? .distantPast
         guard let askedAt = about.askedAt, askedAt >= changedAt else {
             return left(PackFile.soon, since: changedAt, now)
         }
@@ -79,8 +86,8 @@ actor PackFile {
 
     private func note(_ library: PackLibrary, _ now: Date) {
         guard about.library != library.tag else { return }
-        // The first one has not changed.
-        about.changedAt = about.library == nil ? .distantPast : now
+        // The first one has not changed: its time runs from when the frame was asked.
+        if about.library != nil { about.changedAt = now }
         about.library = library.tag
         save()
     }
@@ -160,6 +167,7 @@ actor PackFile {
     /// The frame has no other one for this library.
     func same(_ library: PackLibrary, now: Date) {
         note(library, now)
+        if about.changedAt == nil { about.changedAt = now }
         about.askedAt = now
         save()
     }

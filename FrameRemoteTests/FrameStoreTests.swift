@@ -319,6 +319,30 @@ final class FrameStoreTests: XCTestCase {
         XCTAssertEqual(script.calls("control"), [])
     }
 
+    /// A long answer takes all of the link, and the short ones are too late beside it.
+    func testWhileBytesComeTheFrameIsNotSilent() async throws {
+        let store = try await makeFreshStore()
+        script.dead = ["eo2.local"]
+        for _ in 0..<4 {
+            store.heardBytes()
+            await calm()
+            clock.advance(5)
+            await calm()
+        }
+        XCTAssertGreaterThan(script.calls("state").count, 3)
+        XCTAssertEqual(store.link, .fresh)
+        store.heardBytes()
+        store.setHeart(true, key)
+        try await until("not sent") { store.notice != nil }
+        XCTAssertEqual(store.link, .fresh, "The next tap is not refused")
+
+        for _ in 0..<4 {
+            await calm()
+            clock.advance(20)
+        }
+        try await until("silent now") { store.link.isLost }
+    }
+
     // MARK: To the wall
 
     func testNextThreeTimesIsThreeRequests() async throws {

@@ -68,8 +68,8 @@ final class OpeningTests: XCTestCase {
 
     func testWhatComesFirst() {
         typealias Opening = AppModel.Opening
-        func opening(_ link: LinkState, _ can: Set<String> = ["pack"], _ sparesData: Bool? = false) -> Opening {
-            AppModel.opening(link, can: can, sparesData: sparesData)
+        func opening(_ link: LinkState, _ can: Set<String> = ["pack"], _ isConstrained: Bool? = false) -> Opening {
+            AppModel.opening(link, can: can, isConstrained: isConstrained)
         }
         XCTAssertEqual(opening(.fresh), .pictures)
         XCTAssertEqual(opening(.fresh, ["large"]), .wall)
@@ -91,12 +91,12 @@ final class OpeningTests: XCTestCase {
         model.start()
         await model.finishOpening()
         model.stop()
-        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        try XCTSkipIf(model.isConstrained, "This machine spares data")
         let ready = try XCTUnwrap(model.ready)
         XCTAssertFalse(model.isOpening)
 
         // Once: whoever did not want to wait is not asked again.
-        model.goOn(after: ready)
+        model.goOn(after: ready, byHand: true)
         let later = try makeModel()
         later.start()
         await later.finishOpening()
@@ -114,13 +114,21 @@ final class OpeningTests: XCTestCase {
         let steps = Box(0)
         await model.finishOpening { _ in steps.value += 1 }
         XCTAssertEqual(steps.value, 16, "0.8 s")
-        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        try XCTSkipIf(model.isConstrained, "This machine spares data")
         let ready = try XCTUnwrap(model.ready)
         XCTAssertTrue(model.isOpening)
         XCTAssertEqual(ready.page.title, ReadyWords.title)
         XCTAssertEqual(ready.progress.shown, 0)
-        frame.isSlow = false
-        let goesOn = await model.askOn(ready)
+        let more = Box(0), open = FindPage.Key(title: ReadyWords.openAnyway, act: .open)
+        let goesOn = await model.askOn(ready) { [frame] _ in
+            more.value += 1
+            if more.value == 40 { XCTAssertNil(ready.page.second) }
+            if more.value == 46 {
+                XCTAssertEqual(ready.page.second, open, "After three seconds one can go")
+                frame.isSlow = false
+            }
+            if more.value > 46 { try await Task.sleep(for: .milliseconds(50)) }
+        }
         model.stop()
         XCTAssertTrue(goesOn)
         XCTAssertTrue(model.ready === ready, "The same page")
@@ -134,7 +142,7 @@ final class OpeningTests: XCTestCase {
         let model = try makeModel()
         model.start()
         await model.finishOpening { _ in }
-        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        try XCTSkipIf(model.isConstrained, "This machine spares data")
         let ready = try XCTUnwrap(model.ready)
         frame.isSlow = false
         let goesOn = await model.askOn(ready)
@@ -158,21 +166,85 @@ final class OpeningTests: XCTestCase {
         model.start()
         let steps = Box(0)
         await model.finishOpening { _ in steps.value += 1 }
-        try XCTSkipIf(model.sparesData, "This machine's network counts as dear")
+        try XCTSkipIf(model.isConstrained, "This machine spares data")
         let ready = try XCTUnwrap(model.ready)
         let goesOn = await model.askOn(ready) { _ in steps.value += 1 }
         model.stop()
         XCTAssertFalse(goesOn)
         XCTAssertNil(model.ready)
         XCTAssertFalse(model.isOpening)
-        XCTAssertEqual(steps.value, 160, "8 s in all")
+        XCTAssertEqual(steps.value, 320, "16 s in all")
 
+        // Not at every start: only the ground is there. The step itself is not used up.
+        frame.isSlow = true
+        frame.said = try state(#""pack""#)
         let later = try makeModel()
-        XCTAssertNil(later.ready)
         later.start()
         await later.finishOpening { _ in }
+        XCTAssertNil(later.ready)
+        XCTAssertFalse(later.isOpening)
+        try await Task.sleep(for: .milliseconds(300))
+        frame.isSlow = false
+        await until { later.ready != nil }
         later.stop()
-        XCTAssertNotNil(later.ready)
+
+        // A day later.
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removeObject(forKey: "gettingReady")
+        defaults.set([record.id.uuidString: Date().addingTimeInterval(-90_000)], forKey: "waitedInVain")
+        frame.isSlow = true
+        let tomorrow = try makeModel()
+        tomorrow.start()
+        await tomorrow.finishOpening { _ in }
+        tomorrow.stop()
+        XCTAssertNotNil(tomorrow.ready)
+    }
+
+    /// The app was updated before the frame, and the frame's first answer after its own update takes a while.
+    func testTheFrameIsUpdatedAfterTheApp() async throws {
+        frame.said = try state(#""large""#)
+        let model = try makeModel()
+        model.start()
+        await model.finishOpening()
+        model.stop()
+        XCTAssertNil(model.ready)
+
+        frame.said = try state(#""pack""#)
+        for isBusy in [true, false] {
+            frame.isSlow = true
+            let later = try makeModel()
+            later.start()
+            await later.finishOpening { _ in }
+            XCTAssertNil(later.ready)
+            XCTAssertFalse(later.isOpening, "The wall is there")
+            try await Task.sleep(for: .milliseconds(300))
+            try XCTSkipIf(later.isConstrained, "This machine spares data")
+            if isBusy { later.open(.collection) }
+            frame.isSlow = false
+            await until { later.store?.link == .fresh }
+            try await Task.sleep(for: .milliseconds(100))
+            later.stop()
+            XCTAssertEqual(later.ready == nil, isBusy, "Nobody is torn away from a page")
+        }
+    }
+
+    /// The step came to its end, and the frame was still making its pack.
+    func testWithoutThePackTheStepIsNotUsedUp() async throws {
+        frame.said = try state(#""pack""#)
+        let model = try makeModel()
+        model.start()
+        await model.finishOpening()
+        model.stop()
+        try XCTSkipIf(model.isConstrained, "This machine spares data")
+        model.goOn(after: try XCTUnwrap(model.ready))
+        XCTAssertNil(model.ready)
+
+        let next = try makeModel()
+        XCTAssertNil(next.ready)
+        next.start()
+        await next.finishOpening()
+        next.stop()
+        XCTAssertNotNil(next.ready)
     }
 
     /// No page can be opened before the pictures of the phone are in memory.
