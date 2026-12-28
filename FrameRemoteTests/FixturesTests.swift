@@ -24,7 +24,7 @@ final class FixturesTests: XCTestCase {
             }
         }
         // One of each kind, or a list that lost its documents would pass.
-        for type in ["FrameState.Move.id", "Answer.ok", "ArcadeNow.playing", "Cartridge.title", "ClipAnswer.clip",
+        for type in ["FrameState.Move.id", "Answer.ok", "ArcadeNow.playing", "Cartridge.title", "ClipAnswer.clip", "ClipEntry.version",
                      "CollectionList.groups", "Filters.filters", "Library.pieces", "NoteStyles.styles", "FrameSettings.name",
                      "Uploaded.saved"] {
             XCTAssertTrue(known.contains(type), type)
@@ -41,6 +41,7 @@ final class FixturesTests: XCTestCase {
         case "arcade": return try reader.decode(ArcadeNow.self, from: data)
         case "cartridges": return try reader.decode(CartridgeList.self, from: data).cartridges ?? []
         case "clip": return try reader.decode(ClipAnswer.self, from: data)
+        case "clips": return try reader.decode(ClipList.self, from: data)
         case "collection": return try reader.decode(CollectionList.self, from: data)
         case "filters": return try reader.decode(Filters.self, from: data)
         case "library": return try reader.decode(Library.self, from: data)

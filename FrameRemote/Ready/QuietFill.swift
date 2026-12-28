@@ -114,22 +114,36 @@ final class QuietFill {
             guard await shelf.refresh() else { return false }
         }
         var rest = await shelf.missing(ClipPlan.order(shelf.list, ReadyPlan(store).all(can: store.can)))
-        var failures = 0
-        while !rest.isEmpty {
-            if Task.isCancelled || failures > 2 { return false }
-            let some = Array(rest.prefix(QuietFill.batch))
-            do {
-                try await quietly { try await shelf.fetch(all: some) }
+        // Those that failed. Each gets a second try alone, when all others are through: one bad one must not stop them.
+        var again: [ClipRef] = [], misses = 0
+        do {
+            while !rest.isEmpty {
+                let some = Array(rest.prefix(QuietFill.batch))
+                let failed = try await quietly { try await shelf.fetch(all: some) }
                 rest.removeFirst(some.count)
-                failures = 0
-            } catch is CancellationError {
-                return false
-            } catch {
-                failures += 1
-                guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
+                again += failed
+                misses = failed.count == some.count ? misses + 1 : 0
+                // That is the link.
+                if misses > 1 { return false }
+                if !failed.isEmpty { try await pause(.seconds(Seconds.rest)) }
             }
+            var isAll = true
+            misses = 0
+            for ref in again {
+                guard try await !quietly({ try await shelf.fetch(all: [ref]) }).isEmpty else {
+                    misses = 0
+                    continue
+                }
+                shelf.strike(ref)
+                isAll = false
+                misses += 1
+                if misses > 2 { return false }
+                try await pause(.seconds(Seconds.rest))
+            }
+            return isAll
+        } catch {
+            return false
         }
-        return true
     }
 
     private static func isLastWord(_ error: any Error) -> Bool {

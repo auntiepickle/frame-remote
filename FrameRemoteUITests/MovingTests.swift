@@ -22,14 +22,44 @@ final class MovingTests: XCTestCase {
         XCTAssertTrue(tile.label.hasPrefix("Paper waves"), "It keeps its name")
     }
 
-    /// The clips are on the way there: the still is not only the time before them.
+    /// Its clip is on the phone from the start before: it stands still because it must, and not because nothing has come yet.
     @MainActor
     func testATileStandsStill() throws {
-        let app = launch(["-testOpen", "collection", "-testStill"]), tile = openWaves(app)
-        pause(8)
+        let app = launch(["-testOpen", "collection"]), before = openWaves(app)
+        try expectMotion(app) { before.frame }
+        app.terminate()
+        app.launchArguments = ["-testOpen", "collection", "-testStill"]
+        app.launch()
+        let tile = openWaves(app)
+        pause(6)
         let looks = try (0..<5).map { _ in try look(app, tile.frame) }
         for (one, other) in zip(looks, looks.dropFirst()) { XCTAssertLessThan(MovingTests.difference(one, other), 0.7) }
         take("moving-not", app)
+    }
+
+    /// After a scroll, after the background, and after a panel that lay over it.
+    @MainActor
+    func testATileMovesAgain() throws {
+        let app = launch(["-testOpen", "collection"]), tile = openWaves(app)
+        try expectMotion(app) { tile.frame }
+        app.swipeUp()
+        app.swipeDown()
+        scroll(to: tile, app)
+        try expectMotion(app) { tile.frame }
+
+        XCUIDevice.shared.press(.home)
+        pause(2)
+        app.activate()
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        try expectMotion(app) { tile.frame }
+
+        tile.tap()
+        XCTAssertTrue(app.buttons["piece.hang"].waitForExistence(timeout: 10))
+        pause(1)
+        let back = app.buttons.matching(identifier: "page.back").allElementsBoundByIndex.last { $0.exists && $0.isHittable }
+        try XCTUnwrap(back).tap()
+        waitUntil("the panel is closed", 10) { !app.buttons["piece.hang"].exists }
+        try expectMotion(app) { tile.frame }
     }
 
     /// Each cartridge has a clip of its own.
@@ -38,8 +68,11 @@ final class MovingTests: XCTestCase {
         let app = launch(["-testOpen", "games"])
         let words = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kite Season'")).firstMatch
         scroll(to: words, app)
-        // Its picture stands before its words.
-        try expectMotion(app) { CGRect(x: words.frame.minX - 66, y: words.frame.midY - 48, width: 54, height: 96) }
+        // Its picture stands before its words, and before the button, which may stand below them.
+        let button = app.buttons["game.Kite Season.play"].firstMatch
+        try expectMotion(app) {
+            CGRect(x: words.frame.minX - 66, y: words.frame.union(button.frame).midY - 48, width: 54, height: 96)
+        }
         take("moving-cartridge", app)
     }
 

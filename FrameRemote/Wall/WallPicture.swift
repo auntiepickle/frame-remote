@@ -25,7 +25,7 @@ struct WallPicture: View {
                     Colors.solid.opacity(isLate ? 1 : 0)
                     if image == nil, isAwaited, isLate { ProgressView().controlSize(.large).tint(Colors.faint) }
                     Fading(image: image).geometryGroup()
-                    MovingPicture(key: moving, isOpened: true)
+                    MovingPicture(key: moving, isOpened: true, isOverWall: true)
                 }
             }
             .saturation(isLost ? 0.12 : isBehind ? 0.7 : 1)
@@ -105,7 +105,7 @@ struct HeldPicture: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Fading(image: image)
-            .overlay { MovingPicture(key: image.key, isOpened: true) }
+            .overlay { MovingPicture(key: image.key, isOpened: true, isOverWall: image.isOfWall) }
             .geometryGroup()
             .clipShape(shape)
             .background { shape.fill(Color.black).shadow(color: .black.opacity(0.6), radius: 30, y: 18) }

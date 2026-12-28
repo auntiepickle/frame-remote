@@ -11,6 +11,12 @@ final class ClipsOnly: ClipSource {
     /// By the key; else three bytes.
     var films: [PieceKey: Data] = [:]
     var onFilm: () -> Void = {}
+    /// These alone fail.
+    var bad: Set<PieceKey> = []
+    /// How long a film takes.
+    var slowness = Duration.milliseconds(5)
+    /// Before it ends.
+    var wait: () async -> Void = {}
     private(set) var lists = 0
     private(set) var tags: [String?] = []
     private(set) var asked: [String] = []
@@ -30,7 +36,9 @@ final class ClipsOnly: ClipSource {
         atOnce += 1
         mostAtOnce = max(mostAtOnce, atOnce)
         defer { atOnce -= 1 }
-        try await Task.sleep(for: .milliseconds(5))
+        await wait()
+        try await Task.sleep(for: slowness)
+        if bad.contains(ref.key) { throw FrameError.noAnswer }
         if let filmError { throw filmError }
         return films[ref.key] ?? Data([1, 2, 3])
     }
@@ -76,6 +84,8 @@ final class ClipShelfTests: XCTestCase {
     /// The pictures are held here: a shelf knows them only weakly.
     private var pictures: PictureStore?
     private var can: Set<String> = ["clips"]
+    /// How often a shelf has waited.
+    private let pauses = Box(0)
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: place)
@@ -83,13 +93,23 @@ final class ClipShelfTests: XCTestCase {
 
     /// As after a new start of the app.
     private func makeShelf() -> ClipShelf {
-        let store = PictureStore(folder: place), shelf = ClipShelf(pause: { _ in })
+        let store = PictureStore(folder: place), pauses = self.pauses
+        let shelf = ClipShelf(pause: { _ in
+            pauses.value += 1
+            try await Task.sleep(for: .milliseconds(1))
+        })
         store.can = { [weak self] in self?.can ?? [] }
         shelf.pictures = store
         shelf.source = source
         shelf.use(Kept(frame: frame, in: place))
         pictures = store
         return shelf
+    }
+
+    /// The shelf has looked a few times more whether it may ask.
+    private func afterSomeLooks() async {
+        let before = pauses.value
+        await until { self.pauses.value >= before + 5 }
     }
 
     private func ref(_ key: PieceKey, _ version: String) -> ClipRef { ClipRef(key: key, version: version) }
@@ -130,7 +150,7 @@ final class ClipShelfTests: XCTestCase {
         source.clips = ["a": ClipEntry(version: "1", bytes: 3), "b": ClipEntry(version: "1", bytes: 3)]
         let shelf = makeShelf(), old = ref("a", "1"), new = ref("a", "2"), same = ref("b", "1")
         await shelf.refresh()
-        try await shelf.fetch(all: [old, same])
+        _ = try await shelf.fetch(all: [old, same])
         var kept = await pictures?.areKept([old, same])
         XCTAssertEqual(kept, [true, true])
 
@@ -151,7 +171,10 @@ final class ClipShelfTests: XCTestCase {
         source.clips = Dictionary(uniqueKeysWithValues: keys.map { ($0, ClipEntry(version: "1")) })
         let shelf = makeShelf()
         await shelf.refresh()
-        try await shelf.fetch(all: keys.map { ref($0, "1") })
+        // The first one goes on when it has company, however long that takes.
+        source.wait = { await self.until { self.source.mostAtOnce >= 2 } }
+        let failed = try await shelf.fetch(all: keys.map { ref($0, "1") })
+        XCTAssertEqual(failed, [])
         XCTAssertEqual(source.asked.count, 7)
         XCTAssertEqual(source.mostAtOnce, 2)
     }
@@ -162,7 +185,7 @@ final class ClipShelfTests: XCTestCase {
         source.filmError = .refused(status: 404, message: "no clip")
         let shelf = makeShelf()
         await shelf.refresh()
-        try await shelf.fetch(all: [ref("a", "1")])
+        _ = try await shelf.fetch(all: [ref("a", "1")])
         let film = await shelf.film(ref("a", "1"), mayFetch: true)
         XCTAssertNil(film)
         XCTAssertEqual(source.asked.count, 1)
@@ -170,17 +193,13 @@ final class ClipShelfTests: XCTestCase {
         XCTAssertEqual(missing, [])
     }
 
-    func testABusyFrameIsAskedAgain() async {
+    func testABusyFrameIsAskedAgain() async throws {
         source.clips = ["a": ClipEntry(version: "1")]
         source.filmError = .busy
         let shelf = makeShelf()
         await shelf.refresh()
-        do {
-            try await shelf.fetch(all: [ref("a", "1")])
-            XCTFail("It has not come")
-        } catch {
-            XCTAssertEqual(error as? FrameError, .busy)
-        }
+        let failed = try await shelf.fetch(all: [ref("a", "1")])
+        XCTAssertEqual(failed, [ref("a", "1")])
         source.filmError = nil
         let film = await shelf.film(ref("a", "1"), mayFetch: true)
         XCTAssertNotNil(film)
@@ -198,15 +217,79 @@ final class ClipShelfTests: XCTestCase {
         XCTAssertFalse(shelf.isRenewed, "The list is to be asked for again")
     }
 
+    /// A clip of the same length may be another one all the same.
+    func testItsTagIsItsVersion() async throws {
+        let shelf = makeShelf(), store = try XCTUnwrap(pictures), frame = FrameAPIOnlyPack()
+        source.clips = ["a": ClipEntry(version: "1", bytes: 3)]
+        await shelf.refresh()
+        store.api = { frame }
+        let own = FrameClips(store)
+        shelf.source = own
+        frame.answer = Picture(data: Data([1, 2, 3]), etag: "\"1\"")
+        let right = try await own.film(ref("a", "1"))
+        XCTAssertEqual(right.count, 3)
+        frame.answer = Picture(data: Data([4, 5, 6]), etag: "\"2\"")
+        let film = await shelf.film(ref("a", "1"), mayFetch: true)
+        XCTAssertNil(film)
+        XCTAssertFalse(shelf.isRenewed)
+    }
+
     func testOnlyWhatThePhoneHas() async throws {
         source.clips = ["a": ClipEntry(version: "1"), "b": ClipEntry(version: "1")]
         let shelf = makeShelf()
         await shelf.refresh()
-        try await shelf.fetch(all: [ref("a", "1")])
+        _ = try await shelf.fetch(all: [ref("a", "1")])
         let here = await shelf.film(ref("a", "1"), mayFetch: false), other = await shelf.film(ref("b", "1"), mayFetch: false)
         XCTAssertNotNil(here)
         XCTAssertNil(other)
         XCTAssertEqual(source.asked, ["a 1"])
+    }
+
+    // MARK: In sight
+
+    func testOneAtATimeAndAPictureDropsIt() async throws {
+        source.clips = ["a": ClipEntry(version: "1"), "b": ClipEntry(version: "1")]
+        source.slowness = .seconds(60)
+        let shelf = makeShelf()
+        await shelf.refresh()
+        let queue = try XCTUnwrap(pictures).queue
+        let one = Task { await shelf.film(self.ref("a", "1"), mayFetch: true) }
+        await until { self.source.asked.count == 1 }
+        let two = Task { await shelf.film(self.ref("b", "1"), mayFetch: true) }
+        await until { queue.waitingCount == 1 }
+        XCTAssertTrue(queue.isCalm, "What comes for later need not make way")
+
+        // It is dropped, and none begins while somebody waits for a picture.
+        source.slowness = .milliseconds(5)
+        let isDone = Box(false)
+        try await queue.run("still", isUrgent: true, order: 1) {
+            await self.until { queue.runningCount == 1 }
+            await self.afterSomeLooks()
+            XCTAssertEqual(self.source.asked.count, 1)
+            isDone.value = true
+        }
+        XCTAssertTrue(isDone.value)
+        let films = [await one.value, await two.value]
+        XCTAssertFalse(films.contains(nil))
+        XCTAssertEqual(source.asked.filter { $0 == "a 1" }.count, 2, "It began again")
+        XCTAssertEqual(source.mostAtOnce, 1)
+    }
+
+    func testNoneWhileSomethingElseIsMoreImportant() async throws {
+        source.clips = ["a": ClipEntry(version: "1")]
+        let shelf = makeShelf(), mayGet = Box(false)
+        await shelf.refresh()
+        let store = try XCTUnwrap(pictures)
+        store.mayGetClips = { mayGet.value }
+        store.isSyncing = true
+        let film = Task { await shelf.film(self.ref("a", "1"), mayFetch: true) }
+        await afterSomeLooks()
+        store.isSyncing = false
+        await afterSomeLooks()
+        XCTAssertEqual(source.asked, [])
+        mayGet.value = true
+        let data = await film.value
+        XCTAssertNotNil(data)
     }
 
     // MARK: Quietly, after the stills
@@ -242,6 +325,26 @@ final class ClipShelfTests: XCTestCase {
         XCTAssertEqual(stills.value, [1, 1])
         _ = await fill.round()
         XCTAssertEqual(source.asked.count, 2)
+    }
+
+    /// The others come all the same, and in the end it is left alone until there is another list.
+    func testABadOneStopsNobody() async throws {
+        let frame = FrameAPIOnlyPack(), pictures = makePictures(frame), fill = try makeFill(frame, pictures)
+        source.bad = ["a"]
+        for at in 1...12 { source.clips["p\(at)"] = ClipEntry(version: "1") }
+        func tries() -> Int { source.asked.filter { $0 == "a 1" }.count }
+        var isAll = await fill.round()
+        XCTAssertFalse(isAll)
+        XCTAssertEqual(Set(source.asked).count, 14)
+        XCTAssertEqual(tries(), 2)
+        _ = await fill.round()
+        isAll = await fill.round()
+        XCTAssertTrue(isAll)
+        XCTAssertEqual(tries(), 4)
+        source.etag = "two"
+        await pictures.moving.refresh()
+        let missing = await pictures.moving.missing([ref("a", "1")])
+        XCTAssertEqual(missing.count, 1)
     }
 
     func testNoneOnMobileDataOrWhereNothingMayMove() async throws {

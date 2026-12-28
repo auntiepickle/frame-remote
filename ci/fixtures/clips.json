@@ -1,0 +1,64 @@
+{
+ "clips": {
+  "local:Night skies/northern-lights.mp4": [
+   "4f94c00f",
+   35450,
+   2400,
+   0
+  ],
+  "local:Scenes/paper_waves.py#paper_waves": [
+   "da503613",
+   35732,
+   2400,
+   0
+  ],
+  "local:Scenes/koi_pond.py#koi_pond": [
+   "70b2815d",
+   39330,
+   2400,
+   0
+  ],
+  "local:Scenes/lantern_river.py#lantern_river": [
+   "5a45a5f7",
+   37208,
+   2400,
+   0
+  ],
+  "local:Scenes/small_worlds.py#paper_boats": [
+   "0a88c2e6",
+   35952,
+   2400,
+   1
+  ],
+  "local:Scenes/small_worlds.py#snow_globe": [
+   "a8dda342",
+   15282,
+   2400,
+   1
+  ],
+  "local:Scenes/marble_run.py#marble_run": [
+   "56dc50e1",
+   38524,
+   2400,
+   0
+  ],
+  "local:Scenes/corner_arcade.py#corner_arcade@7aa3cb45ba2f9aa4": [
+   "56dc50e1",
+   38524,
+   2400,
+   0
+  ],
+  "local:Scenes/corner_arcade.py#corner_arcade@7f8dfe5ec499165d": [
+   "0a88c2e6",
+   35952,
+   2400,
+   1
+  ],
+  "local:Scenes/corner_arcade.py#corner_arcade@28c8378cc79f137e": [
+   "5a45a5f7",
+   37208,
+   2400,
+   0
+  ]
+ }
+}

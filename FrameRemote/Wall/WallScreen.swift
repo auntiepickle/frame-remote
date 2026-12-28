@@ -7,6 +7,8 @@ struct WallImage: Identifiable, Equatable {
     /// Which piece it shows.
     let key: PieceKey
     let image: UIImage
+    /// The wall as it looked, with the panel's own dots and whatever lay around them.
+    var isOfWall = false
 
     static func == (one: WallImage, other: WallImage) -> Bool { one.id == other.id }
 }
@@ -227,7 +229,8 @@ final class WallScreen {
         let t = PictureRef.stamp(known?.mtime)
         var quality = comingImage == nil ? Quality.nothing : .tile
         if comingImage == nil, let first = await atHand(key, known?.mtime, pictures) {
-            put(first.image, key, isReduced)
+            // Only the wall's own picture is as good as this one, for a piece that moves.
+            put(first.image, key, isReduced, isOfWall: first.quality == .sharp)
             quality = first.quality
         }
         let all: [(ref: PictureRef, quality: Quality)] = [(.small(key, t: t), .small), (.tile(key, t: t), .tile),
@@ -246,9 +249,9 @@ final class WallScreen {
         }
     }
 
-    private func put(_ new: UIImage, _ key: PieceKey, _ isReduced: Bool) {
+    private func put(_ new: UIImage, _ key: PieceKey, _ isReduced: Bool, isOfWall: Bool = false) {
         guard !Task.isCancelled, coming?.key == key, !isSettling else { return }
-        withAnimation(Motion.words(isReduced)) { comingImage = next(new, key) }
+        withAnimation(Motion.words(isReduced)) { comingImage = next(new, key, isOfWall: isOfWall) }
     }
 
     private func letGo() {
@@ -295,9 +298,9 @@ final class WallScreen {
         return (image, quality)
     }
 
-    private func next(_ image: UIImage, _ key: PieceKey) -> WallImage {
+    private func next(_ image: UIImage, _ key: PieceKey, isOfWall: Bool = false) -> WallImage {
         count += 1
-        return WallImage(id: count, key: key, image: image)
+        return WallImage(id: count, key: key, image: image, isOfWall: isOfWall)
     }
 
     // MARK: Answers

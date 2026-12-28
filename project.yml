@@ -55,6 +55,8 @@ targets:
       - path: ci/fixtures       # the recorded documents, as a folder in the test bundle
         type: folder
         buildPhase: resources
+      - path: ci/fakeframe/koi-clip.webp     # a clip whose only whole picture is its first one
+        buildPhase: resources
     dependencies:
       - target: FrameRemote
     settings:

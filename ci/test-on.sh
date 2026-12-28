@@ -116,6 +116,8 @@ walk() {
     -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build ${only[@]+"${only[@]}"} \
     -parallel-testing-enabled NO -test-timeouts-enabled YES -default-test-execution-time-allowance 240 \
     -resultBundlePath "$result" 2>&1 | tee "build/$slug.log" | xcbeautify --renderer github-actions || passed=$?
+  # What the pictures of a clip cost here: xcbeautify leaves such lines out.
+  grep -a CLIPCOST "build/$slug.log" || true
 }
 walk
 # A slow machine sometimes ends the tests' own program, or loses the simulator, before the first test. That says nothing about the app:

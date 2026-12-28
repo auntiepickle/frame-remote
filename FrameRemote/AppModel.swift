@@ -355,6 +355,7 @@ final class AppModel {
         pictures.can = nil
         pictures.piece = nil
         pictures.onBytes = nil
+        pictures.mayGetClips = nil
         pictures.onPINNeeded = nil
         way = []
         sheet = nil
@@ -392,6 +393,12 @@ final class AppModel {
         }
         pictures.can = { [weak store] in store?.can ?? [] }
         pictures.piece = { [weak store] key in store?.pieces[key] }
+        pictures.mayGetClips = { [weak self, weak store] in
+            guard let self, let store, !store.isSending, store.going == nil else { return false }
+            // In Low Data Mode the pack does not come by itself, and a clip only for a piece that somebody has opened.
+            return self.isConstrained || !store.can.contains("pack") || self.pictures.soft.pack.isWhole
+        }
+        store.dropsClips = { [weak self] in self?.pictures.queue.dropClips() }
         pictures.onBytes = { [weak store] in store?.heardBytes() }
         pictures.onPINNeeded = { [weak store] in store?.picturesNeedPIN() }
     }

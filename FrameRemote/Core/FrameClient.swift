@@ -109,7 +109,7 @@ actor FrameClient: FrameAPI {
         guard reply.type.hasPrefix("image/"), !reply.data.isEmpty else { throw FrameError.notAFrame }
         // Between 3 s and 2 minutes, as the frame's own pages wait.
         let wait: Double? = reply.isPending ? min(120, max(3, reply.retryAfter ?? 10)) : nil
-        return Picture(data: reply.data, pendingFor: wait, key: reply.key)
+        return Picture(data: reply.data, pendingFor: wait, key: reply.key, etag: reply.etag)
     }
 
     /// The caller goes on by itself when it breaks off, so nothing is repeated here. Byte by byte from iOS, in parts to the caller: so

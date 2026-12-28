@@ -22,7 +22,10 @@ final class FrameClips: ClipSource {
 
     func film(_ ref: ClipRef) async throws -> Data {
         guard let pictures else { throw FrameError.noAnswer }
-        return try await pictures.ask("/clip.webp", [("key", ref.key), ("v", ref.version)]).data
+        let film = try await pictures.ask("/clip.webp", [("key", ref.key), ("v", ref.version)])
+        // Its tag is its version. Where the frame has another one by now, it sends that.
+        if let tag = film.etag, tag != "\"\(ref.version)\"" { throw ClipError.changed }
+        return film.data
     }
 }
 
@@ -47,6 +50,9 @@ final class ClipShelf {
     @ObservationIgnored private var etag: String?
     /// Those that are not to be had, or not to be read, as long as the list stays as it is.
     @ObservationIgnored private var without: Set<ClipRef> = []
+    /// Those that failed again and again, and are passed over when clips come for later.
+    @ObservationIgnored private var passed: Set<ClipRef> = []
+    @ObservationIgnored private var strikes: [ClipRef: Int] = [:]
     @ObservationIgnored private var asking: Task<Bool, Never>?
     /// Counted up with every other frame.
     @ObservationIgnored private var turn = 0
@@ -57,6 +63,8 @@ final class ClipShelf {
     private static let largest = 2_000_000
     /// So long a tile waits before it asks for its clip: a list that runs on leaves nothing under way, and the stills go first.
     static let calm = 1.0
+    /// How often it looks then whether anything more important is on its way.
+    private static let look = 0.25
 
     init(pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) { self.pause = pause }
 
@@ -65,7 +73,7 @@ final class ClipShelf {
         turn += 1
         self.kept = kept
         asking = nil
-        without = []
+        forgetFailures()
         isRenewed = false
         let old = kept?.read(ClipList.self, ClipShelf.name)
         isKnown = old != nil
@@ -103,7 +111,7 @@ final class ClipShelf {
             guard case .new(let new, let etag) = answer else { return true }
             self.etag = etag
             isKnown = true
-            without = []
+            forgetFailures()
             if list != new.clips { list = new.clips }
             if let kept { Task.detached { kept.write(new, etag: etag, ClipShelf.name) } }
             // None at all: somebody has turned them off on the frame, and may turn them on again.
@@ -121,27 +129,70 @@ final class ClipShelf {
         guard !without.contains(ref) else { return nil }
         if let data = await pictures?.kept(ref) { return data }
         guard mayFetch, has(ref), (try? await pause(.seconds(ClipShelf.calm))) != nil else { return nil }
-        return try? await fetch(ref, isUrgent: true)
+        return try? await fetchInSight(ref)
+    }
+
+    /// Whatever is more important goes first, and drops this one, which then begins again before the others that wait.
+    private func fetchInSight(_ ref: ClipRef) async throws -> Data {
+        let mine = turn
+        var order = 1
+        while mine == turn, has(ref), let pictures {
+            while !pictures.hasRoomForClips {
+                try await pause(.seconds(ClipShelf.look))
+                // The quiet filling may have brought it meanwhile, also from a frame that can make no pack.
+                if await pictures.areKept([ref]) == [true], let data = await pictures.kept(ref) { return data }
+            }
+            do {
+                return try await fetch(ref, .clip, order: order)
+            } catch is CancellationError {
+                try Task.checkCancellation()
+                order = 0
+                try await pause(.seconds(ClipShelf.look))
+            }
+        }
+        throw ClipError.missing
     }
 
     /// Those of them that are still to be fetched, in this order.
     func missing(_ refs: [ClipRef]) async -> [ClipRef] {
-        let wanted = refs.filter { has($0) }
+        let wanted = refs.filter { has($0) && !passed.contains($0) }
         guard let pictures, !wanted.isEmpty else { return [] }
         let isThere = await pictures.areKept(wanted)
         return zip(wanted, isThere).filter { !$0.1 }.map { $0.0 }
     }
 
-    /// For later. The queue lets no more than two of them set out at once. What the frame does not have is no failure.
-    func fetch(all refs: [ClipRef]) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { group in
+    /// For later. The queue lets no more than two of them set out at once. Gives those that failed; what the frame does not have is no
+    /// failure. Throws only when it was cancelled.
+    func fetch(all refs: [ClipRef]) async throws -> [ClipRef] {
+        let failed = await withTaskGroup(of: ClipRef?.self) { group in
             for ref in refs {
                 group.addTask { @MainActor in
-                    do { _ = try await self.fetch(ref, isUrgent: false) } catch is ClipError {}
+                    do {
+                        _ = try await self.fetch(ref, .later, order: 10)
+                        return nil
+                    } catch {
+                        return error is ClipError ? nil : ref
+                    }
                 }
             }
-            try await group.waitForAll()
+            var failed: [ClipRef] = []
+            for await ref in group { if let ref { failed.append(ref) } }
+            return failed
         }
+        try Task.checkCancellation()
+        return failed
+    }
+
+    /// It failed also by itself, while others came. After the second time it is passed over until the next list.
+    func strike(_ ref: ClipRef) {
+        strikes[ref, default: 0] += 1
+        if strikes[ref, default: 0] > 1 { passed.insert(ref) }
+    }
+
+    private func forgetFailures() {
+        without = []
+        passed = []
+        strikes = [:]
     }
 
     /// Its file cannot be read.
@@ -153,15 +204,14 @@ final class ClipShelf {
 
     private func has(_ ref: ClipRef) -> Bool { list[ref.key]?.version == ref.version && !without.contains(ref) }
 
-    private func fetch(_ ref: ClipRef, isUrgent: Bool) async throws -> Data {
+    private func fetch(_ ref: ClipRef, _ rank: PictureQueue.Rank, order: Int) async throws -> Data {
         guard has(ref), let entry = list[ref.key], entry.bytes <= ClipShelf.largest, let pictures, let source else {
             throw ClipError.missing
         }
         let mine = turn
         do {
-            return try await pictures.fetch(ref, isUrgent: isUrgent) {
+            return try await pictures.fetch(ref, rank, order: order) {
                 let data = try await source.film(ref)
-                // Where the frame has another one by now, it sends that.
                 guard entry.bytes == 0 || data.count == entry.bytes else { throw ClipError.changed }
                 return data
             }

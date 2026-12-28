@@ -1,0 +1,54 @@
+{
+ "ok": true,
+ "playing": null,
+ "asked": null,
+ "cartridges": [
+  {
+   "title": "Moss Runner",
+   "system": "pocket",
+   "systemName": "Pocket handheld",
+   "state": "plays",
+   "how": "bot",
+   "id": "3f227aa8462f57d7",
+   "play": "bot",
+   "cartridge": "7aa3cb45ba2f9aa4"
+  },
+  {
+   "title": "Kite Season",
+   "system": "colour",
+   "systemName": "Colour handheld",
+   "state": "plays",
+   "how": "demo",
+   "id": "1d1f9342bafa7fdf",
+   "play": "demo",
+   "cartridge": "7f8dfe5ec499165d"
+  },
+  {
+   "title": "Cloud Postman and the Seventeen Letters of Winter",
+   "system": "wide",
+   "systemName": "Wide handheld",
+   "state": "nocore",
+   "id": "3a2e4d216bdd91f8",
+   "cartridge": "e78fa43ccdfa4631"
+  },
+  {
+   "title": "The Copper Well",
+   "system": "living",
+   "systemName": "Living-room console",
+   "state": "plays",
+   "how": "bot",
+   "id": "df1c1151ffa04eb4",
+   "play": "bot",
+   "cartridge": "28c8378cc79f137e"
+  },
+  {
+   "title": "Harbor Nine",
+   "system": "sixteen",
+   "systemName": "Sixteen-bit console",
+   "state": "fault",
+   "until": 1798535632,
+   "id": "3934375bd83c31f8",
+   "cartridge": "a5616dc53c527b02"
+  }
+ ]
+}

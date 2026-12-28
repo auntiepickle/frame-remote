@@ -99,6 +99,7 @@ extension SyncSource {
                       // What is under way for later is dropped.
                       guard isHeld else { return }
                       pictures.queue.onUrgent?()
+                      pictures.queue.dropClips()
                       pictures.forgetMisses()
                   },
                   tell: { store.tell($0) }, announce: { AccessibilityNotification.Announcement($0).post() })

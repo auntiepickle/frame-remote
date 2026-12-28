@@ -66,6 +66,8 @@ final class FrameStore {
     @ObservationIgnored var onState: ((FrameState, Date) -> Void)?
     /// Something is about to be sent: whoever uses the link quietly makes way.
     @ObservationIgnored var onSending: (() -> Void)?
+    /// The same, for the clips of the tiles in sight.
+    @ObservationIgnored var dropsClips: (() -> Void)?
     /// A tap needs the PIN. It is made up for after `unlock`.
     @ObservationIgnored var onPINNeeded: (() -> Void)?
 
@@ -519,6 +521,7 @@ final class FrameStore {
 
     func save(settings: [String: JSONValue]) async throws -> FrameSettings {
         onSending?()
+        dropsClips?()
         let new = try await withAPI { try await $0.save(settings: settings) }
         hurry(after: 0.5)
         return new
@@ -693,6 +696,7 @@ final class FrameStore {
         }
         guard isReachable(for: name, again) else { return }
         onSending?()
+        dropsClips?()
         let lane = Lane(mark)
         if lane != .wall { drop(lane) }
         notice = nil

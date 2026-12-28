@@ -26,9 +26,16 @@ final class ClipSeat {
     fileprivate(set) var isPlaying = false
     fileprivate(set) var hasPicture = false
     fileprivate var reel: ClipReel?
-    fileprivate var ahead: [ClipPicture] = []
-    /// The next one to be drawn.
+    /// Those that are drawn, by their places in the clip: from the first one on, or a few ahead.
+    fileprivate var pictures: [Int: ClipPicture] = [:]
+    /// All of them are kept.
+    fileprivate var isKept = true
+    /// What it holds when it plays, in bytes. nil: it has not been opened yet.
+    fileprivate var size: Int?
+    /// The next one to be shown.
     fileprivate var next = 0
+    fileprivate var openedAt = 0.0
+    fileprivate var hasBegun = false
     fileprivate var dueAt = 0.0
     fileprivate var isDrawing = false
     fileprivate var work: Task<Void, Never>?
@@ -47,16 +54,22 @@ final class ClipPlayer {
     typealias Film = @MainActor (ClipRef, _ mayFetch: Bool) async -> Data?
 
     private(set) var rules = ClipRules()
-    /// How many may play now.
-    private(set) var most = ClipLimits.first
-    /// What a picture takes to be drawn, in seconds, on the average of the last ones.
+    /// For the pictures of all clips together, in bytes.
+    private(set) var memory: Int
+    /// What a picture takes to be drawn, in seconds, on the average of the last ones of those clips that are drawn anew in each round.
     private(set) var cost: Double?
+    /// How many files are being read and pictures drawn. A test lets its clock stand still meanwhile.
+    private(set) var underWay = 0
 
     private let film: Film
     private let drop: @MainActor (ClipRef) -> Void
     private let desk = ClipDesk()
     private var clock: ClipClock?
-    private var ceiling: Int
+    private let ceiling: Int
+    /// What `memory` is when iOS is content.
+    private let wholeMemory: Int
+    /// The last warning, or the last time that it got some of its memory back.
+    private var warnedAt = -Double.infinity
     private var seats: [Int: ClipSeat] = [:]
     private var lastID = 0
     private var motion = ClipMotion()
@@ -74,16 +87,21 @@ final class ClipPlayer {
         /// After a clip that did not come, and after one that must not be fetched.
         static let failed = 20.0, sparing = 60.0
         static let warned = 10.0
+        /// So long nothing must have been wrong before it takes some more memory again.
+        static let quiet = 120.0
         /// More than this and the clip goes on from now, rather than hurry after its time.
         static let late = 0.25
     }
 
     /// `hasClock` false: a test counts the time.
-    init(processors: Int = ProcessInfo.processInfo.activeProcessorCount, hasClock: Bool = true, film: @escaping Film,
+    init(processors: Int = ProcessInfo.processInfo.activeProcessorCount,
+         phone: UInt64 = ProcessInfo.processInfo.physicalMemory, hasClock: Bool = true, film: @escaping Film,
          drop: @escaping @MainActor (ClipRef) -> Void = { _ in }) {
         self.film = film
         self.drop = drop
         ceiling = ClipLimits.ceiling(processors: processors)
+        wholeMemory = ClipLimits.memory(ofPhone: phone)
+        memory = wholeMemory
         guard hasClock else { return }
         clock = ClipClock { [weak self] in self?.tick($0) }
         watch(.NSProcessInfoPowerStateDidChange) { $0.readPhone() }
@@ -139,6 +157,7 @@ final class ClipPlayer {
             if seat.ref?.key != ref?.key { empty(seat) }
             seat.ref = ref
             seat.next = 0
+            seat.size = nil
             seat.retryAt = 0
         }
         if isOpened, !seat.isOpened { seat.retryAt = 0 }
@@ -161,14 +180,14 @@ final class ClipPlayer {
             stop(seat)
             if seat.rect.map({ !$0.intersects(window) }) ?? true { empty(seat) }
         }
-        ceiling = max(4, ceiling / 2)
-        most = min(most, ClipLimits.first, ceiling)
-        restUntil = (lastTick ?? CACurrentMediaTime()) + Seconds.warned
+        memory = wholeMemory / 2
+        warnedAt = lastTick ?? CACurrentMediaTime()
+        restUntil = warnedAt + Seconds.warned
         run()
     }
 
-    /// The pictures that are drawn ahead now.
-    var aheadCount: Int { seats.values.reduce(0) { $0 + $1.ahead.count } }
+    /// The pictures that are held now, in bytes.
+    var bytes: Int { seats.values.reduce(0) { $0 + $1.pictures.count * ($1.reel?.bytes ?? 0) } }
     var playingCount: Int { seats.values.filter { $0.isPlaying }.count }
 
     // MARK: The clock
@@ -231,15 +250,31 @@ final class ClipPlayer {
             for id in order { if let seat = seats[id], seat.isAlone, !seat.hasPicture, seat.work == nil { showFirst(seat) } }
             return
         }
-        let rates = seats.values.compactMap { $0.reel?.rate }
-        let rate = rates.isEmpty ? 12 : rates.reduce(0, +) / Double(rates.count)
-        let allowed = ClipLimits.most(cost: cost, rate: rate, ceiling: ceiling)
-        // One more at a time, so that a single good moment does not start them all.
-        most = min(allowed, most + 1)
-        let chosen = Set(order.prefix(most))
+        if memory < wholeMemory, now >= warnedAt + Seconds.quiet {
+            memory = min(wholeMemory, memory + wholeMemory / 8)
+            warnedAt = now
+        }
+        let chosen = choice(order)
         for (id, seat) in seats where seat.isPlaying && !chosen.contains(id) { stop(seat) }
-        let new = order.prefix(most).compactMap { seats[$0] }.filter { !$0.isPlaying }
+        let new = chosen.compactMap { seats[$0] }.filter { !$0.isPlaying }
         for (rank, seat) in new.enumerated() { start(seat, now, after: Double(rank) * Seconds.between) }
+    }
+
+    /// The first ones, as far as the memory goes, and one at least.
+    private func choice(_ order: [Int]) -> [Int] {
+        let rates = seats.values.filter { !$0.isKept }.compactMap { $0.reel?.rate }
+        let rate = rates.isEmpty ? 12 : rates.reduce(0, +) / Double(rates.count)
+        let mostAnew = ClipLimits.most(cost: cost, rate: rate, ceiling: ceiling)
+        var chosen: [Int] = [], sum = 0, anew = 0
+        for id in order where chosen.count < ceiling {
+            guard let seat = seats[id] else { continue }
+            let size = seat.size ?? ClipLimits.guess, isAnew = seat.size != nil && !seat.isKept
+            guard chosen.isEmpty || sum + size <= memory && !(isAnew && anew >= mostAnew) else { continue }
+            chosen.append(id)
+            sum += size
+            if isAnew { anew += 1 }
+        }
+        return chosen
     }
 
     // MARK: One clip
@@ -248,7 +283,15 @@ final class ClipPlayer {
         stop(seat)
         seat.isPlaying = true
         seat.dueAt = now + wait
-        load(seat) { seat, reel in seat.reel = reel }
+        load(seat) { [weak self] seat, reel in
+            guard let self else { return }
+            let all = reel.count * reel.bytes
+            seat.isKept = ClipLimits.keeps(all, of: self.memory)
+            // Of the others the one that is seen is held, too.
+            seat.size = seat.isKept ? all : (ClipLimits.ahead + 1) * reel.bytes
+            seat.openedAt = self.lastTick ?? now
+            seat.reel = reel
+        }
     }
 
     /// Nothing may move, and this one is not seen at all without its first picture.
@@ -256,7 +299,9 @@ final class ClipPlayer {
         stop(seat)
         load(seat) { [weak self, desk] seat, reel in
             let turn = seat.turn
+            self?.underWay += 1
             Task { [weak self, weak seat] in
+                defer { self?.underWay -= 1 }
                 let strip = await desk.draw(reel, from: 0, count: 1)
                 guard let self, let seat, seat.turn == turn, let picture = strip.pictures.first else { return }
                 self.show(seat, picture)
@@ -269,7 +314,9 @@ final class ClipPlayer {
     private func load(_ seat: ClipSeat, _ then: @escaping @MainActor (ClipSeat, ClipReel) -> Void) {
         guard let ref = seat.ref else { return }
         let turn = seat.turn, mayFetch = rules.mayFetch(isOpened: seat.isOpened), canPlay = rules.mayPlay
+        underWay += 1
         seat.work = Task { [weak self, weak seat, film, desk] in
+            defer { self?.underWay -= 1 }
             let data = await film(ref, mayFetch)
             guard let self, let seat, seat.turn == turn else { return }
             guard let data else { return self.rest(seat, for: mayFetch ? Seconds.failed : Seconds.sparing) }
@@ -287,29 +334,54 @@ final class ClipPlayer {
 
     private func step(_ seat: ClipSeat, _ now: Double) {
         guard let reel = seat.reel else { return }
+        if !seat.hasBegun, canBegin(seat, reel, now) { seat.hasBegun = true }
         var due: ClipPicture?
-        while now >= seat.dueAt, !seat.ahead.isEmpty {
-            let picture = seat.ahead.removeFirst()
+        while seat.hasBegun, now >= seat.dueAt, let picture = seat.pictures[seat.next] {
             seat.dueAt = (now - seat.dueAt > Seconds.late ? now : seat.dueAt) + picture.seconds
+            if !seat.isKept { seat.pictures[seat.next] = nil }
+            seat.next = (seat.next + 1) % reel.count
             due = picture
         }
         if let due { show(seat, due) }
+        draw(seat, reel)
+    }
 
-        let want = ClipLimits.ahead(bytes: reel.bytes, playing: playingCount)
-        guard !seat.isDrawing, seat.ahead.count <= want / 2 else { return }
+    private func canBegin(_ seat: ClipSeat, _ reel: ClipReel, _ now: Double) -> Bool {
+        guard seat.pictures[seat.next] != nil else { return false }
+        if !seat.isKept { return true }
+        let have = seat.pictures.count, pace = (now - seat.openedAt) / Double(have)
+        return ClipLimits.canBegin(have: have, of: reel.count, pace: pace, left: reel.count - seat.next, rate: reel.rate)
+    }
+
+    /// The next few of them. All clips take turns.
+    private func draw(_ seat: ClipSeat, _ reel: ClipReel) {
+        let have = seat.pictures.count, from: Int, count: Int
+        if seat.isKept {
+            from = have
+            count = min(ClipLimits.ahead, reel.count - have)
+        } else {
+            from = (seat.next + have) % reel.count
+            count = have <= ClipLimits.ahead / 2 ? min(ClipLimits.ahead, reel.count) - have : 0
+        }
+        guard !seat.isDrawing, count > 0 else { return }
         seat.isDrawing = true
-        let turn = seat.turn, from = seat.next, count = want - seat.ahead.count
+        let turn = seat.turn
+        underWay += 1
         Task(priority: .utility) { [weak self, weak seat, desk] in
+            defer { self?.underWay -= 1 }
             let strip = await desk.draw(reel, from: from, count: count)
             guard let self, let seat, seat.turn == turn else { return }
             seat.isDrawing = false
-            guard let last = strip.pictures.last else {
+            guard !strip.pictures.isEmpty else {
                 if let ref = seat.ref { self.drop(ref) }
                 return self.rest(seat, for: .infinity)
             }
-            seat.ahead += strip.pictures
-            seat.next = (last.index + 1) % reel.count
-            self.cost = self.cost.map { $0 * 0.9 + strip.cost * 0.1 } ?? strip.cost
+            for picture in strip.pictures { seat.pictures[picture.index] = picture }
+            if !seat.isKept {
+                self.cost = self.cost.map { $0 * 0.9 + strip.cost * 0.1 } ?? strip.cost
+            } else if seat.pictures.count == reel.count {
+                await desk.close(reel)
+            }
         }
     }
 
@@ -323,7 +395,7 @@ final class ClipPlayer {
         seat.retryAt = (lastTick ?? 0) + seconds
     }
 
-    /// Its last picture stays, and what was drawn ahead goes.
+    /// Its last picture stays, and all others go.
     private func stop(_ seat: ClipSeat) {
         guard seat.isPlaying || seat.work != nil else { return }
         seat.turn += 1
@@ -331,8 +403,8 @@ final class ClipPlayer {
         seat.work = nil
         seat.isPlaying = false
         seat.isDrawing = false
-        if let first = seat.ahead.first { seat.next = first.index }
-        seat.ahead = []
+        seat.hasBegun = false
+        seat.pictures = [:]
         seat.reel = nil
     }
 

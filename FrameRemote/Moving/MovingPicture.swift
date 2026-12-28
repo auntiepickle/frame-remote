@@ -12,11 +12,13 @@ struct MovingPicture: View {
     var isOpened = false
     /// The still below is not its own.
     var isAlone = false
+    /// The still below is the wall's: it has the panel's dots, sometimes in a frame, and the bare cells of a grid would not lie on them.
+    var isOverWall = false
     @Environment(AppModel.self) private var model
     @Environment(\.playsClips) private var isInFront
 
     var body: some View {
-        if let key, let entry = model.pictures.moving.list[key] {
+        if let key, let entry = model.pictures.moving.list[key], !(entry.isCells && isOverWall) {
             ClipScreen(player: model.player, ref: ClipRef(key: key, version: entry.version), isCells: entry.isCells, crop: crop,
                        isInFront: isInFront, isOpened: isOpened, isAlone: isAlone)
                 .allowsHitTesting(false)

@@ -96,6 +96,7 @@ struct GamesPage: View {
                     }
                     ForEach(GamesLine.lines(shelf.cartridges, on: number)) { line in
                         GamesRow(cartridge: line.cartridge, refs: refs, clip: clip(line.cartridge, in: cabinet),
+                                 isNarrow: room.width - 2 * room.side < 500,
                                  step: now.step(of: line.cartridge), words: now.words(for: line.cartridge),
                                  link: store.link, isOff: now.isOff, isFirst: line.index == 0) { arcade.play(line.cartridge, store) }
                     }
@@ -171,6 +172,8 @@ private struct GamesRow: View {
     /// The cabinet's picture, over which the cartridge's own clip plays. None: a row without a picture.
     let refs: [PictureRef]
     let clip: PieceKey?
+    /// Beside a picture and the button the name would have no room.
+    let isNarrow: Bool
     let step: GamesStep
     let words: String?
     let link: LinkState
@@ -180,37 +183,46 @@ private struct GamesRow: View {
     @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
-        let isLarge = letters.isAccessibilitySize
+        let isLarge = letters.isAccessibilitySize, isBelow = isLarge || isNarrow && !refs.isEmpty
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        let beside = isBelow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             if !refs.isEmpty {
                 GalleryPicture(refs: refs, cartridge: clip)
                     .frame(width: isLarge ? 90 : 54, height: isLarge ? 160 : 96)
                     .clipShape(.rect(cornerRadius: 6, style: .continuous))
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(cartridge.title).font(Styles.button).lineLimit(isLarge ? 5 : 2)
-                if let words { Text(words).font(Styles.second).foregroundStyle(Colors.faint) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            if step != .nothing {
-                ZStack(alignment: isLarge ? .leading : .trailing) {
-                    // The wider of the two keeps its room, and so the name beside it never moves.
-                    Group {
-                        GamesSign(step: .play(PieceStep.title(isGame: true, isOff: isOff)), name: "", link: link) {}
-                        GamesSign(step: .asking, name: "", link: link) {}
-                    }
-                    .hidden()
-                    .accessibilityHidden(true)
-                    GamesSign(step: step, name: cartridge.title, link: link, play: play)
-                }
-                .fixedSize(horizontal: !isLarge, vertical: false)
+            beside {
+                name(isLarge: isLarge)
+                if step != .nothing { sign(isLarge: isLarge, isBelow: isBelow) }
             }
         }
         .padding(.vertical, 10)
         .frame(minHeight: 66)
         .overlay(alignment: .top) { if !isFirst { Colors.line.frame(height: 1) } }
+    }
+
+    private func name(isLarge: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(cartridge.title).font(Styles.button).lineLimit(isLarge ? 5 : 2)
+            if let words { Text(words).font(Styles.second).foregroundStyle(Colors.faint) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sign(isLarge: Bool, isBelow: Bool) -> some View {
+        ZStack(alignment: isBelow ? .leading : .trailing) {
+            // The wider of the two keeps its room, and so the name beside it never moves.
+            Group {
+                GamesSign(step: .play(PieceStep.title(isGame: true, isOff: isOff)), name: "", link: link) {}
+                GamesSign(step: .asking, name: "", link: link) {}
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            GamesSign(step: step, name: cartridge.title, link: link, play: play)
+        }
+        .fixedSize(horizontal: !isLarge, vertical: false)
     }
 }
 

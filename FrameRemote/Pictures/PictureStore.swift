@@ -25,6 +25,10 @@ final class PictureStore {
     /// Called when the frame does not give its pack without the PIN, or not with this one.
     var onPINNeeded: (() -> Void)?
 
+    /// Whether the clip of a tile in sight may be asked for now: not while something is on its way to the wall, nor before the pack is
+    /// here.
+    var mayGetClips: (() -> Bool)?
+
     let queue = PictureQueue()
     /// One of every piece, for the time until a sharper one is there.
     let soft = SoftPictures()
@@ -340,13 +344,19 @@ final class PictureStore {
         await folder.has(all: clips.map { $0.name }, .clips)
     }
 
-    /// From the phone, or by `film` when its turn has come: after all pictures that somebody waits for, and for later after those, too.
-    func fetch(_ clip: ClipRef, isUrgent: Bool, _ film: @escaping @MainActor () async throws -> Data) async throws -> Data {
+    /// Nobody waits for anything else.
+    var hasRoomForClips: Bool { queue.isCalm && !isSyncing && mayGetClips?() ?? true }
+
+    /// From the phone, or by `film` when its turn has come. For a tile in sight it throws a CancellationError also when something more
+    /// important has come between.
+    func fetch(_ clip: ClipRef, _ rank: PictureQueue.Rank, order: Int,
+               _ film: @escaping @MainActor () async throws -> Data) async throws -> Data {
         let started = turn, folder = self.folder
-        return try await queue.run(clip.name, isUrgent: isUrgent, order: isUrgent ? 8 : 10) {
+        return try await queue.run(clip.name, rank, order: order) {
             guard started == turn else { throw CancellationError() }
             if let data = await folder.read(clip.name, .clips) { return data }
-            let data = try await film()
+            guard rank == .later || hasRoomForClips else { throw CancellationError() }
+            let data = rank == .later ? try await film() : try await queue.droppable(film)
             guard started == turn else { throw CancellationError() }
             await folder.write(data, clip.name, .clips)
             return data

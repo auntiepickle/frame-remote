@@ -954,7 +954,8 @@ READ = {
     "filters": {"families": [{"id": 1, "name": 1}], "filters": [{"id": 1, "name": 1, "family": 1, "desc": 1}], "current": 1,
                 "effects": {"*": {"applies": 1, "note": 1}}},
     "notes": {"styles": [{"id": 1, "name": 1, "desc": 1}], "effects": [{"id": 1, "name": 1, "desc": 1}], "style": 1, "effect": 1},
-    "cartridges": {"cartridges": [{k: 1 for k in ("title", "system", "systemName", "state", "how", "play", "id")}]},
+    "cartridges": {"cartridges": [{k: 1 for k in ("title", "system", "systemName", "state", "how", "play", "id", "cartridge")}]},
+    "clips": {"clips": {"*": 1}},
     "arcade": {"playing": 1, "asked": {"id": 1, "state": 1, "msg": 1}},
     "settings": {"name": 1, "intervalMinutes": 1, "quietHours": 1, "web": {"extraHosts": 1}},
     "clip": {"moves": 1, "again": 1, "clip": {k: 1 for k in ("url", "ms", "loops", "bytes", "pixel", "box", "mask")}},
@@ -1035,6 +1036,9 @@ def recorded():
     yield "state-empty", state()
     yield "library-empty", get("/library.json").json
     yield "collection-empty", get("/collection.json").json
+    fake(reset=True, can=["clips"])
+    yield "cartridges-clips", get("/arcade/cartridges").json
+    yield "clips", get("/clips.json").json
     fake(reset=True)
 
 

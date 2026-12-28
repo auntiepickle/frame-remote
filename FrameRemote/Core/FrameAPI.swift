@@ -23,6 +23,8 @@ struct Picture: Sendable {
     var pendingFor: Double? = nil
     /// The piece it shows, where the frame says so.
     var key: PieceKey? = nil
+    /// As the frame sent it, with its quotes.
+    var etag: String? = nil
 }
 
 /// The frame has no pack yet, and is making one or has its hands full: ask again after so many seconds.

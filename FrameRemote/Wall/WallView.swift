@@ -367,7 +367,8 @@ struct WallSurface: View {
     }
 
     /// The piece that hangs moves here, too, while its panel is open: but only where the wall shows it as it is, for a clip knows
-    /// nothing of a filter or of a note over it.
+    /// nothing of a filter or of a note over it. At rest the wall stands still: a clip of 135 dots across the whole screen looks worse than
+    /// its sharp picture. For a larger one it is enough to leave out here that the piece is `viewed`.
     private var wallClip: PieceKey? {
         guard let key = screen.piece?.key, viewed == key, full == nil, screen.image?.key == key, !screen.isWaiting, screen.coming == nil,
               !isOff, !isLost, store.state?.pieceInSight == key else { return nil }

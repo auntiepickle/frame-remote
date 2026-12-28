@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 @testable import FrameRemote
 
@@ -30,8 +31,8 @@ final class ClipPlayerTests: XCTestCase {
     /// The player holds them only weakly.
     private var stages: [Stage] = []
 
-    private func makePlayer(processors: Int = 2) -> ClipPlayer {
-        let player = ClipPlayer(processors: processors, hasClock: false, film: { [weak self] ref, mayFetch in
+    private func makePlayer(processors: Int = 2, phone: UInt64 = 8_000_000_000) -> ClipPlayer {
+        let player = ClipPlayer(processors: processors, phone: phone, hasClock: false, film: { [weak self] ref, mayFetch in
             self?.asked.append((key: ref.key, mayFetch: mayFetch))
             return self?.film
         })
@@ -50,14 +51,15 @@ final class ClipPlayerTests: XCTestCase {
         return seat
     }
 
-    /// Thirty looks a second. Between them the drawing gets its turn.
+    /// Thirty looks a second, by a clock that stands still until all is read and drawn that was begun: how fast the machine is does not
+    /// matter.
     private func pass(_ player: ClipPlayer, _ seconds: Double, _ each: (Double) -> Void = { _ in }) async {
         let end = now + seconds
         while now < end {
             each(1 / 30)
             player.tick(now)
             now += 1 / 30
-            try? await Task.sleep(for: .milliseconds(3))
+            await until { player.underWay == 0 }
         }
     }
 
@@ -75,7 +77,7 @@ final class ClipPlayerTests: XCTestCase {
         XCTAssertTrue(seat.isPlaying)
         XCTAssertGreaterThan(stage.shown, 4, "It begins again at its end")
         XCTAssertLessThan(stage.shown, 28, "Each picture stays as long as it says: two in 0.35 s")
-        XCTAssertLessThanOrEqual(player.aheadCount, 4)
+        XCTAssertLessThanOrEqual(player.bytes, 2 * 4 * 4 * 4, "Its two pictures, once")
 
         let before = stage.shown
         await pass(player, 0.5) { seconds in
@@ -84,18 +86,33 @@ final class ClipPlayerTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(stage.shown, before + 1, "It stands still while the list runs")
         XCTAssertFalse(stage.isClear)
+
+        await pass(player, 2)
+        XCTAssertGreaterThan(stage.shown, before + 3, "And goes on when it has come to rest again")
+    }
+
+    func testItPlaysAgainAfterTheBackground() async {
+        let player = makePlayer(), stage = Stage(300), seat = put(player, stage)
+        await pass(player, 2)
+        player.follow { $0.isInFront = false }
+        XCTAssertFalse(seat.isPlaying)
+        XCTAssertEqual(player.bytes, 0)
+        let before = stage.shown
+        // The clock went on meanwhile.
+        now += 600
+        player.follow { $0.isInFront = true }
+        await pass(player, 2)
+        XCTAssertGreaterThan(stage.shown, before + 3)
     }
 
     func testThoseNearestTheMiddleAndNoMore() async {
         let player = makePlayer()
         let seats = (0..<12).map { put(player, Stage(CGFloat($0) * 66), "p\($0)") }
         await pass(player, 4)
-        XCTAssertLessThanOrEqual(player.playingCount, 8, "The most for so few processors")
-        XCTAssertGreaterThanOrEqual(player.playingCount, 2)
+        XCTAssertEqual(player.playingCount, 8, "The most for so few processors")
         XCTAssertTrue(seats[5].isPlaying)
         XCTAssertFalse(seats[0].isPlaying)
         XCTAssertFalse(seats[11].isPlaying)
-        XCTAssertLessThanOrEqual(player.aheadCount, 4 * player.playingCount)
     }
 
     func testOutOfSight() async {
@@ -105,7 +122,7 @@ final class ClipPlayerTests: XCTestCase {
         // Its page is covered, and comes back.
         player.set(seat, seat.ref, isInFront: false)
         XCTAssertFalse(seat.isPlaying)
-        XCTAssertEqual(player.aheadCount, 0)
+        XCTAssertEqual(player.bytes, 0)
         XCTAssertFalse(stage.isClear, "Its last picture stays")
         player.set(seat, seat.ref, isInFront: true)
         await pass(player, 2)
@@ -124,7 +141,7 @@ final class ClipPlayerTests: XCTestCase {
         await pass(player, 2)
         player.follow { $0.isReduced = true }
         XCTAssertFalse(seat.isPlaying)
-        XCTAssertEqual(player.aheadCount, 0)
+        XCTAssertEqual(player.bytes, 0)
         let before = stage.shown, alone = Stage(500)
         _ = put(player, alone, "arcade@1", isAlone: true)
         await pass(player, 2)
@@ -156,11 +173,42 @@ final class ClipPlayerTests: XCTestCase {
         await pass(player, 2)
         XCTAssertEqual(player.playingCount, 1)
         player.freeMemory()
-        XCTAssertEqual(player.aheadCount, 0)
+        XCTAssertEqual(player.bytes, 0)
         await pass(player, 5)
         XCTAssertEqual(player.playingCount, 0)
         await pass(player, 7)
         XCTAssertEqual(player.playingCount, 1)
+        XCTAssertEqual(player.memory, 32_000_000)
+
+        // Step by step, after some quiet minutes.
+        now += 120
+        await pass(player, 1)
+        XCTAssertEqual(player.memory, 40_000_000)
+        for _ in 0..<4 {
+            now += 120
+            await pass(player, 1)
+        }
+        XCTAssertEqual(player.memory, 64_000_000)
+    }
+
+    /// Where a clip is too large for the memory that is left, a few pictures of it are drawn ahead, and it plays all the same.
+    func testAClipThatIsNotKept() async throws {
+        let url = try XCTUnwrap(Bundle(for: ClipPlayerTests.self).url(forResource: "koi-clip", withExtension: "webp"))
+        film = try Data(contentsOf: url)
+        let player = makePlayer(phone: 4_000_000_000), stage = Stage(300)
+        _ = put(player, stage)
+        await pass(player, 3)
+        XCTAssertNil(player.cost)
+        XCTAssertEqual(player.bytes, 16 * 216 * 384 * 4, "All sixteen")
+
+        player.freeMemory()
+        await pass(player, 11)
+        let before = stage.shown
+        await pass(player, 4)
+        XCTAssertGreaterThan(stage.shown, before + 16, "More than one round, at seven pictures a second")
+        XCTAssertNotNil(player.cost)
+        XCTAssertGreaterThan(player.bytes, 0)
+        XCTAssertLessThanOrEqual(player.bytes, ClipLimits.ahead * 216 * 384 * 4)
     }
 
     func testWhatIsNoFilm() async {
@@ -190,13 +238,30 @@ final class ClipRulesTests: XCTestCase {
 
     func testHowMany() {
         XCTAssertEqual(ClipLimits.ceiling(processors: 6), 20)
+        XCTAssertEqual(ClipLimits.memory(ofPhone: 5_900_000_000), 64_000_000)
+        XCTAssertEqual(ClipLimits.memory(ofPhone: 4_000_000_000), 32_000_000)
+        XCTAssertLessThanOrEqual(20 * ClipLimits.guess, 64_000_000, "All tiles of an unfolded Duo")
+        let small = 135 * 240 * 4, large = 270 * 480 * 4
+        XCTAssertTrue(ClipLimits.keeps(24 * small, of: 64_000_000))
+        XCTAssertTrue(ClipLimits.keeps(24 * small, of: 16_000_000), "Also after a warning on a small phone")
+        XCTAssertFalse(ClipLimits.keeps(96 * small, of: 64_000_000))
+        XCTAssertFalse(ClipLimits.keeps(24 * large, of: 64_000_000))
+    }
+
+    func testHowManyThatAreDrawnAnew() {
         XCTAssertEqual(ClipLimits.most(cost: nil, rate: 12, ceiling: 20), 6)
         XCTAssertEqual(ClipLimits.most(cost: 0.0006, rate: 12, ceiling: 20), 20)
         XCTAssertEqual(ClipLimits.most(cost: 0.005, rate: 12, ceiling: 20), 4)
         XCTAssertEqual(ClipLimits.most(cost: 1, rate: 12, ceiling: 20), 2)
-        XCTAssertEqual(ClipLimits.ahead(bytes: 135 * 240 * 4, playing: 20), 4)
-        XCTAssertEqual(ClipLimits.ahead(bytes: 270 * 480 * 4, playing: 20), 1)
-        XCTAssertEqual(ClipLimits.ahead(bytes: 270 * 480 * 4, playing: 6), 4)
+    }
+
+    /// Only when it will not have to wait for its own pictures.
+    func testWhenItBegins() {
+        XCTAssertFalse(ClipLimits.canBegin(have: 3, of: 24, pace: 0.001, left: 24, rate: 12))
+        XCTAssertTrue(ClipLimits.canBegin(have: 4, of: 24, pace: 0.05, left: 24, rate: 12))
+        XCTAssertFalse(ClipLimits.canBegin(have: 4, of: 24, pace: 0.2, left: 24, rate: 12))
+        XCTAssertFalse(ClipLimits.canBegin(have: 4, of: 24, pace: 0.05, left: 2, rate: 12))
+        XCTAssertTrue(ClipLimits.canBegin(have: 24, of: 24, pace: 9, left: 1, rate: 12))
     }
 
     func testHowAListRuns() {
@@ -232,5 +297,49 @@ final class ClipRulesTests: XCTestCase {
         XCTAssertEqual(band.width, 1, accuracy: 0.001)
         XCTAssertEqual(band.height, 0.25, accuracy: 0.001)
         XCTAssertEqual(band.minY, 0.75 * 0.37, accuracy: 0.001)
+    }
+}
+
+/// What iOS needs for the pictures of a clip whose only whole picture is its first one. Nothing depends on it; the numbers stand in the
+/// log, in lines that begin with CLIPCOST.
+final class ClipCostTests: XCTestCase {
+    private func milliseconds(_ work: () throws -> Void) rethrows -> Double {
+        let clock = ContinuousClock(), began = clock.now
+        try work()
+        let took = (clock.now - began).components
+        return Double(took.seconds) * 1000 + Double(took.attoseconds) / 1e15
+    }
+
+    func testWhatAPictureCosts() throws {
+        let url = try XCTUnwrap(Bundle(for: ClipCostTests.self).url(forResource: "koi-clip", withExtension: "webp"))
+        let data = try Data(contentsOf: url)
+        for isCached in [false, true] {
+            let options = [kCGImageSourceShouldCache: isCached] as CFDictionary
+            func open() throws -> CGImageSource { try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, options)) }
+            let canvas = try XCTUnwrap(CGContext(data: nil, width: 216, height: 384, bitsPerComponent: 8, bytesPerRow: 0,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue))
+            func draw(_ at: Int, _ source: CGImageSource) throws {
+                let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, at, options))
+                canvas.draw(image, in: CGRect(x: 0, y: 0, width: 216, height: 384))
+            }
+            let count = CGImageSourceGetCount(try open()), name = isCached ? "cached" : "uncached"
+            XCTAssertGreaterThanOrEqual(count, 16)
+            // The first one of all also pays for whatever iOS sets up.
+            try draw(0, try open())
+            var parts: [String] = []
+            for at in [0, count * 3 / 4 - 1, count - 1] {
+                var best = Double.infinity
+                for _ in 0..<5 {
+                    let source = try open()
+                    best = min(best, try milliseconds { try draw(at, source) })
+                }
+                parts.append(String(format: "picture %d: %.2f ms", at + 1, best))
+            }
+            let source = try open()
+            let each = try (0..<count).map { at in try milliseconds { try draw(at, source) } }
+            parts.append(String(format: "in sequence: %.2f ms each, first %.2f, last %.2f", each.reduce(0, +) / Double(count), each[0],
+                                each[count - 1]))
+            print("CLIPCOST 216x384, \(count) pictures, \(name), by index with a fresh source: " + parts.joined(separator: ", "))
+        }
     }
 }

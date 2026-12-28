@@ -9,15 +9,16 @@ struct ClipPicture: @unchecked Sendable {
     let seconds: Double
 }
 
-/// A clip that is being played: its file, still folded up. Its pictures are drawn a few at a time.
+/// A clip that is being played: its file, still folded up. Its pictures are drawn a few at a time and one after the other: a file mostly
+/// has one whole picture, at its start, and iOS may have to begin there again for one that is asked for by itself.
 final class ClipReel: @unchecked Sendable {
     let count: Int
     /// Of one picture, undone.
     let bytes: Int
     /// Pictures a second, on the average.
     let rate: Double
-    /// Only `ClipDesk` touches it, one at a time.
-    fileprivate let source: CGImageSource
+    /// Only `ClipDesk` touches it, one at a time. nil: all pictures are drawn, and nobody asks again.
+    fileprivate var source: CGImageSource?
     fileprivate let times: [Double]
 
     /// Larger ones are nobody's preview, and would fill the memory.
@@ -43,7 +44,8 @@ final class ClipReel: @unchecked Sendable {
     /// In the form in which the screen takes it as it is, so that nothing is left to do on the main thread.
     fileprivate func picture(_ at: Int) -> CGImage? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let image = CGImageSourceCreateImageAtIndex(source, at, options), let space = CGColorSpace(name: CGColorSpace.sRGB),
+        guard let source, let image = CGImageSourceCreateImageAtIndex(source, at, options),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: space,
                                       bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
@@ -64,6 +66,9 @@ actor ClipDesk {
     }
 
     func open(_ data: Data) -> ClipReel? { ClipReel(data) }
+
+    /// The file has given all that it has.
+    func close(_ reel: ClipReel) { reel.source = nil }
 
     /// So many, and from the last one on to the first again. Fewer: one cannot be read.
     func draw(_ reel: ClipReel, from: Int, count: Int) -> Strip {
