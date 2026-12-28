@@ -66,14 +66,14 @@ struct PicturePack: Sendable {
         records.merge(new.records) { _, new in new }
     }
 
-    /// As the frame would send it, in no order.
+    /// As the frame would send it, in the order of the names: the same records are always the same bytes.
     var bytes: Data {
         var bytes = PicturePack.magic
         func add(_ number: UInt64, _ count: Int) {
             for at in (0..<count).reversed() { bytes.append(UInt8(truncatingIfNeeded: number >> UInt64(8 * at))) }
         }
         add(UInt64(records.count), 4)
-        for (name, record) in records {
+        for (name, record) in records.sorted(by: { $0.key < $1.key }) {
             add(name, 8)
             add(UInt64(max(0, record.t)), 4)
             add(UInt64(record.data.count), 2)
