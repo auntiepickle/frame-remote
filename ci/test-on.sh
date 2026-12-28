@@ -54,6 +54,15 @@ if [[ "$what" == pictures ]]; then
     done
   }
   frame=(-testHost localhost:8081)
+  # Snow below the bar: nothing is harder for the white words on its glass.
+  hang() {       # hang <the beginning of its title>
+    local key; key="$(curl -fsS -m 10 http://localhost:8081/library.json | jq -r --arg title "$1" '
+      [ .albums[].files[] | select((.title // "") | startswith($title)) ] | first | .key // empty')"
+    [[ -n "$key" ]] && curl -fsS -m 10 -o /dev/null -H 'X-Requested-With: eo2' -G --data-urlencode "key=$key" http://localhost:8081/show || echo "no $1"
+  }
+  hang "Drum Bridge"
+  picture wall-white "${frame[@]}" -testOpen wall
+  hang "Sudden Shower"
   picture find -testFind localhost:8081
   # Of the names that -testOpen takes those whose pages are there.
   places=(wall collection storage hanging games frame)

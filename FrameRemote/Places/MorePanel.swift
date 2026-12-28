@@ -5,6 +5,7 @@ struct MorePanel: View {
     let store: FrameStore
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
         let night = NightWork.of(store), reading = night.reading(store)
@@ -33,7 +34,7 @@ struct MorePanel: View {
                     .accessibilityAddTraits(.isHeader)
                 PieceChips {
                     ForEach(NightHours.Nights.allCases, id: \.self) { nights in
-                        FrameChip(title: nights.title, isOn: nights == hours.nights) {
+                        FrameChip(title: nights.title, isOn: nights == hours.nights, lines: letters.isAccessibilitySize ? 2 : 1) {
                             var new = hours
                             new.nights = nights
                             night.set(new, store)

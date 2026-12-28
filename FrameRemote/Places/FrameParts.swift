@@ -123,13 +123,16 @@ struct FrameFact: View {
 struct FrameChip: View {
     let title: String
     var isOn = false
+    /// With the largest letters some words need a second one.
+    var lines = 1
     let act: () -> Void
 
     var body: some View {
         Button(action: act) {
             Text(title)
                 .font(Styles.second.weight(.semibold).monospacedDigit())
-                .lineLimit(1)
+                .lineLimit(lines)
+                .multilineTextAlignment(.leading)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(isOn ? Colors.onInk : Colors.ink)
                 .padding(.horizontal, 15)

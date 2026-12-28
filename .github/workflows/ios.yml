@@ -79,11 +79,11 @@ jobs:
           if-no-files-found: warn
 
       - name: Take pictures on iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         run: ci/test-on.sh "iPhone 18 Pro Max" iphone-18-pro-max pictures
 
       - name: Upload the pictures of iPhone 18 Pro Max
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && !inputs.pictures }}
         uses: actions/upload-artifact@v7
         with:
           name: pictures-iphone-18-pro-max
