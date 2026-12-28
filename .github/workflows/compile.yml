@@ -24,17 +24,17 @@ defaults:
     shell: bash     # with -e and pipefail
 
 jobs:
-  # Five machines side by side: one after the other the screens alone take longer than an hour.
+  # Several machines side by side: one after the other the screens alone take longer than an hour.
   compile:
     name: ${{ matrix.part }}
-    # The Intel ones are slow, and there the tests' own tools can hold the app up for a minute.
-    runs-on: ${{ matrix.machine || 'macos-26-intel' }}
+    # Not the Intel ones: they are so slow that the tests' own tools hold the app up for a minute now and then.
+    runs-on: macos-26
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.starts && '[{"part":"starts","machine":"macos-26","arch":"arm64"}]' ||
-          '[{"part":"unit"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"starts"}]') }}
+        include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
+          '[{"part":"unit"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"},{"part":"motion"}]') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,7 +43,7 @@ jobs:
       - name: Make the Xcode project
         run: |
           xcodebuild -version
-          # Homebrew has none ready for an Intel Mac and builds it for up to half an hour: here its makers' own, and only this one.
+          # Its makers' own, and only this one: Homebrew fetches from many places.
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/xcodegen.zip" \
             https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
@@ -54,7 +54,7 @@ jobs:
         id: compile
         run: |
           xcodebuild build-for-testing -project FrameRemote.xcodeproj -scheme FrameRemote \
-            -destination 'generic/platform=iOS Simulator' ARCHS=${{ matrix.arch || 'x86_64' }} -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='DEBUG OLD_SDK' | xcbeautify --renderer github-actions
 
       - name: Run the unit tests
@@ -82,15 +82,26 @@ jobs:
         if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'unit' }}
         run: ci/test-on.sh "iPhone 16" iphone-16 pictures
 
+      - name: Take pictures on a small phone and on two iPads
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'sizes' }}
+        run: |
+          ci/test-on.sh "iPhone SE (3rd generation)" iphone-se pictures
+          ci/test-on.sh "iPad mini" ipad-mini pictures
+          ci/test-on.sh "iPad Pro 13-inch" ipad-13 pictures
+
+      - name: Film what moves
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part == 'motion' }}
+        run: ci/test-on.sh "iPhone 16" iphone-16 film
+
       - name: Go through the screens
-        if: ${{ !cancelled() && steps.frames.outcome == 'success' && matrix.part != 'unit' }}
+        if: ${{ !cancelled() && steps.frames.outcome == 'success' && (matrix.classes || matrix.part == 'starts') }}
         run: ci/test-on.sh "iPhone 16" iphone-16 ${{ matrix.part == 'starts' && 'starts' || 'look' }} ${{ matrix.classes }}
 
       - name: Upload the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: look-iphone-16-${{ matrix.part }}
+          name: look-${{ matrix.part }}
           path: pictures
           if-no-files-found: ignore
 

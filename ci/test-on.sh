@@ -4,6 +4,7 @@
 #   test-on.sh "iPhone Duo" iphone-duo tests        runs all tests, and keeps the pictures that they took
 #   test-on.sh "iPhone 16" iphone-16 look           only the tests that go through the screens and take a picture of each state
 #   test-on.sh "iPhone 16" iphone-16 look WallTests StartTests     of these only the classes named
+#   test-on.sh "iPhone 16" iphone-16 film           films some of the walks, each into <walk>.mp4: how things move no picture shows
 #   test-on.sh "iPhone 16" iphone-16 starts         opens the app again and again: once it stood still right after that (ci/stuck.sh)
 # An iPad's name may be given without its chip: "iPad mini".
 # They go into pictures/<slug>-<the third word>. For .github/workflows. Port 8080 is the pretend frame with its drawn pieces, 8081 the
@@ -30,7 +31,7 @@ if [[ -z "$udid" ]]; then
 fi
 xcrun simctl bootstatus "$udid" -b
 # Not where only the starts are tried: whoever looks at the app also holds it up a little.
-if [[ "$what" == starts ]]; then sleep 100000 & else ci/stuck.sh "$pictures" & fi
+if [[ "$what" == starts || "$what" == film ]]; then sleep 100000 & else ci/stuck.sh "$pictures" & fi
 watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true; xcrun simctl shutdown "$udid" || true' EXIT
 
@@ -64,6 +65,23 @@ if [[ "$what" == pictures ]]; then
   for place in "${places[@]}"; do picture "$place-largest" "${frame[@]}" -testOpen "$place"; done
   xcrun simctl ui "$udid" content_size large
   exit 0
+fi
+
+if [[ "$what" == film ]]; then
+  worst=0
+  for walk in WallTests/testRestAndTouched WallTests/testNext WallTests/testTakeDownAndPutBack WallTests/testPlacesOpenAndClose \
+      CollectionTests/testPiece CollectionTests/testHangAsWellAndTakeOff FrameTests/testNight GamesTests/testDrawnGame; do
+    xcrun simctl io "$udid" recordVideo --codec h264 --force "$pictures/${walk#*/}.mp4" > /dev/null 2>&1 &
+    camera=$!
+    sleep 2
+    xcodebuild test-without-building -project FrameRemote.xcodeproj -scheme FrameRemote \
+      -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build "-only-testing:FrameRemoteUITests/$walk" \
+      -parallel-testing-enabled NO 2>&1 | xcbeautify --renderer github-actions || worst=$?
+    # It writes the end of the film only when it is asked to stop.
+    kill -INT "$camera" 2> /dev/null || true
+    wait "$camera" || true
+  done
+  exit "$worst"
 fi
 
 only=()
