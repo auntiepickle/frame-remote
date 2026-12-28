@@ -108,10 +108,10 @@ actor FrameClient: FrameAPI {
 
     /// The caller goes on by itself when it breaks off, so nothing is repeated here. Byte by byte from iOS, in parts to the caller: so
     /// what has come before a break is kept.
-    nonisolated func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+    nonisolated func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
         var query: [(String, String)] = []
         if let id, from > 0 { query = [("v", id), ("from", String(from))] }
-        let request = await self.request(for: Call("/pictures.pack", query, kind: .heavy))
+        let request = await self.request(for: Call("/pictures.pack", query, kind: .heavy, etag: have.map { "\"\($0)\"" }))
         let bytes: URLSession.AsyncBytes, response: URLResponse
         do {
             (bytes, response) = try await session.bytes(for: request, delegate: NoRedirects())
@@ -122,6 +122,7 @@ actor FrameClient: FrameAPI {
         defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw FrameError.notAFrame }
         let reply = Reply(http, Data())
+        if reply.status == 304, have != nil { return }
         var rest = bytes.makeAsyncIterator()
         guard reply.status == 200, reply.type.hasPrefix("application/octet-stream"),
               let name = http.value(forHTTPHeaderField: "X-EO2-Pack"),
@@ -129,8 +130,11 @@ actor FrameClient: FrameAPI {
             var words = Data()
             while words.count < 4096, let byte = try? await rest.next() { words.append(byte) }
             let problem = FrameClient.problem(status: reply.status, type: reply.type, data: words)
-            if problem == .busy { throw PackInTheMaking(after: min(30, max(1, reply.retryAfter ?? 3))) }
-            throw problem
+            switch problem {
+            case .busy: throw PackInTheMaking(after: min(30, max(1, reply.retryAfter ?? 3)))
+            case .refused(403, _): throw FrameError.pinNeeded
+            default: throw problem
+            }
         }
         let start = http.value(forHTTPHeaderField: "X-EO2-Pack-From").flatMap { Int($0) } ?? 0
         guard try await take(.head(id: name, from: start, size: size)) else { return }
@@ -335,7 +339,7 @@ actor FrameClient: FrameAPI {
         /// says that there is no clip.
         var isForAnybody: Bool {
             switch path {
-            case "/state", "/cover", "/collection.json", "/pictures.pack": return true
+            case "/state", "/cover", "/collection.json": return true
             case "/thumb": return !query.contains { $0.0 == "s" && $0.1 == "960" }
             default: return false
             }

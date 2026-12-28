@@ -22,6 +22,8 @@ final class PictureStore {
 
     /// Called with each part of a pack: the frame is there, whatever else it does not answer.
     var onBytes: (@MainActor @Sendable () -> Void)?
+    /// Called when the frame does not give its pack without the PIN, or not with this one.
+    var onPINNeeded: (() -> Void)?
 
     let queue = PictureQueue()
     /// One of every piece, for the time until a sharper one is there.
@@ -223,7 +225,7 @@ final class PictureStore {
         let begun = await packs.open(), mine = begun.turn
         do {
             let isNew = Mark(), onBytes = self.onBytes
-            try await frame.pack(id: begun.id, from: begun.from) { part in
+            try await frame.pack(id: begun.id, from: begun.from, have: begun.have) { part in
                 await onBytes?()
                 switch part {
                 case .head(let id, let from, let size):
@@ -244,6 +246,7 @@ final class PictureStore {
         } catch {
             // What has come is good for something already.
             if started == turn, !soft.pack.isWhole { await readPack() }
+            if started == turn, (error as? FrameError) == .pinNeeded { onPINNeeded?() }
             throw error
         }
     }

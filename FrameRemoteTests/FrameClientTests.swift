@@ -169,21 +169,22 @@ final class FrameClientTests: XCTestCase {
     func testThePackComesInParts() async throws {
         let all = Data((0..<5000).map { UInt8(truncatingIfNeeded: $0) }), taken = Taken()
         let client = makeClient(.answer(200, "application/octet-stream", headers(0, 5000), all), pin: "1234")
-        try await client.pack(id: nil, from: 0) { part in
+        try await client.pack(id: nil, from: 0, have: nil) { part in
             await taken.take(part)
             return true
         }
         let heads = await taken.heads, bytes = await taken.bytes
         XCTAssertEqual(heads, ["p1 0 5000"])
         XCTAssertEqual(bytes, all)
-        XCTAssertNil(StubProtocol.seen.first?.headers["X-EO2-PIN"], "Anybody may have it, so the PIN does not travel")
+        XCTAssertEqual(StubProtocol.seen.first?.headers["X-EO2-PIN"], "1234", "As for the library")
+        XCTAssertNil(StubProtocol.seen.first?.headers["If-None-Match"])
     }
 
     func testABrokenPackLeavesWhatHasCome() async {
         let taken = Taken(), some = Data(repeating: 1, count: 3000)
         let client = makeClient(.cut(headers(700, 9000), some))
         let error = await failure {
-            try await client.pack(id: "p1", from: 700) { part in
+            try await client.pack(id: "p1", from: 700, have: nil) { part in
                 await taken.take(part)
                 return true
             }
@@ -196,15 +197,31 @@ final class FrameClientTests: XCTestCase {
         XCTAssertEqual(bytes, some)
     }
 
+    func testThePackIsStillTheSame() async throws {
+        let taken = Taken()
+        try await makeClient(.answer(304, "", [:], Data())).pack(id: nil, from: 0, have: "p1") { part in
+            await taken.take(part)
+            return true
+        }
+        let heads = await taken.heads
+        XCTAssertEqual(heads, [])
+        XCTAssertEqual(StubProtocol.seen.first?.headers["If-None-Match"], "\"p1\"")
+        let client = makeClient(.answer(304, "", [:], Data()))
+        let error = await failure { try await client.pack(id: nil, from: 0, have: nil) { _ in true } }
+        XCTAssertEqual(error, .notAFrame, "Nobody has asked for that")
+    }
+
     func testNoPack() async {
         let expected: [(StubProtocol.Reply, FrameError)] = [
+            (.json(401, #"{"ok":false,"msg":"PIN required"}"#), .pinNeeded),
+            (.json(403, #"{"ok":false,"msg":"PIN required"}"#), .pinNeeded),
             (.plain(404, "not found"), .refused(status: 404, message: "not found")),
             (.answer(200, "text/html", [:], Data("<p>Welcome</p>".utf8)), .notAFrame),
             (.failure(.timedOut), .noAnswer)
         ]
         for (reply, error) in expected {
             let client = makeClient(reply)
-            let found = await failure { try await client.pack(id: nil, from: 0) { _ in true } }
+            let found = await failure { try await client.pack(id: nil, from: 0, have: nil) { _ in true } }
             XCTAssertEqual(found, error)
         }
     }
@@ -214,7 +231,7 @@ final class FrameClientTests: XCTestCase {
         for (header, after) in expected {
             let client = makeClient(.json(503, #"{"ok":false,"busy":true,"msg":"soon"}"#, header))
             do {
-                try await client.pack(id: nil, from: 0) { _ in true }
+                try await client.pack(id: nil, from: 0, have: nil) { _ in true }
                 XCTFail("There is none")
             } catch {
                 XCTAssertEqual(error as? PackInTheMaking, PackInTheMaking(after: after))

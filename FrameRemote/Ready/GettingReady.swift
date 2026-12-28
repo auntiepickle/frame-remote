@@ -232,7 +232,10 @@ final class GettingReady {
                     refusals += 1
                     if refusals >= 2 { return false }
                     try await wait(Seconds.rest)
-                case .noAnswer, .networkRefused, .pinNeeded, .unknownName:
+                case .pinNeeded:
+                    // The link says so, and goes on when it is there.
+                    try await wait(Seconds.rest)
+                case .noAnswer, .networkRefused, .unknownName:
                     isLost = true
                     try await wait(Seconds.rest)
                 }

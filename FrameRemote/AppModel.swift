@@ -345,6 +345,7 @@ final class AppModel {
         pictures.can = nil
         pictures.piece = nil
         pictures.onBytes = nil
+        pictures.onPINNeeded = nil
         way = []
         sheet = nil
     }
@@ -380,6 +381,7 @@ final class AppModel {
         pictures.can = { [weak store] in store?.can ?? [] }
         pictures.piece = { [weak store] key in store?.pieces[key] }
         pictures.onBytes = { [weak store] in store?.heardBytes() }
+        pictures.onPINNeeded = { [weak store] in store?.picturesNeedPIN() }
     }
 
     /// Two frames can have pieces of the same name, so each has a folder of its own.

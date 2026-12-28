@@ -497,6 +497,9 @@ final class FrameStore {
         link = .pinNeeded
     }
 
+    /// The pictures are asked for without the store, and the frame wants the PIN for them.
+    func picturesNeedPIN() { losePIN() }
+
     /// For the reads of one screen.
     func api() async throws -> any FrameAPI {
         if address == nil || mustChoose { _ = try await ask() }

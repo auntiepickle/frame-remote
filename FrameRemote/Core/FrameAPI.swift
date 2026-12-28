@@ -51,9 +51,10 @@ protocol FrameAPI: Sendable {
     func clip(of key: PieceKey, onWall: Bool) async throws -> ClipAnswer
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture
     /// The soft pictures of all pieces, only from a frame whose `app.can` has "pack". `id` and `from`: the rest of one that broke off.
+    /// `have`: the name of the one that is here whole; if the frame has no other, `take` hears nothing.
     /// `take` gets what comes, as it comes, and says whether it wants more. One try: whoever calls goes on where it was. Throws a
     /// `PackInTheMaking`, too.
-    func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws
+    func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws
 
     /// `once` names the tap, not the request: "Try again" sends the same one, and the frame then acts only once.
     func control(_ action: ControlAction, once: String) async throws -> Answer
@@ -79,7 +80,7 @@ protocol FrameAPI: Sendable {
 
 extension FrameAPI {
     /// What an older frame says.
-    func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+    func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
         throw FrameError.refused(status: 404, message: "")
     }
 }

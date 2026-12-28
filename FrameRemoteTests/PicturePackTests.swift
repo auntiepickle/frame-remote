@@ -110,12 +110,17 @@ final class PackFileTests: XCTestCase {
         /// After so many bytes of each answer.
         var cutAfter: Int?
         var error: FrameError?
+        /// It answers "nothing new", as frames do that send a tag.
+        var knowsTags = false
         private(set) var asked: [String] = []
+        private(set) var haves: [String?] = []
         private(set) var sent = 0
 
-        override func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+        override func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
             asked.append("\(id ?? "-") \(from)")
+            haves.append(have)
             if let error { throw error }
+            if knowsTags, have == self.id { return }
             let start = id == self.id && from < body.count ? from : 0
             guard try await take(.head(id: self.id, from: start, size: body.count)) else { return }
             let rest = body.subdata(in: start..<body.count), part = cutAfter.map { rest.prefix($0) } ?? rest
@@ -260,6 +265,46 @@ final class PackFileTests: XCTestCase {
         XCTAssertFalse(needs)
     }
 
+    /// The file stays, and the next question waits longer.
+    func testNothingNew() async throws {
+        let start = Date(), library = await PackLibrary.of([Piece(key: "a", mtime: 1), Piece(key: "b", mtime: 1)])
+        sender.knowsTags = true
+        sender.body = MadePack.bytes([(key: "a", t: 1, data: red)])
+        let store = makeStore()
+        _ = await load(store, library, now: start)
+        let sent = sender.sent
+        let failure = await load(store, library, now: start.addingTimeInterval(400))
+        XCTAssertNil(failure)
+        XCTAssertEqual(sender.haves, [nil, "one"])
+        XCTAssertEqual(sender.sent, sent)
+        let wait = await store.packWait(for: library, now: start.addingTimeInterval(400))
+        XCTAssertEqual(try XCTUnwrap(wait), 400, accuracy: 0.1)
+        let later = makeStore()
+        await later.packIsRead()
+        XCTAssertNotNil(later.held(.tile("a", t: 1)))
+
+        // Another one breaks off: what is gone on with is no question for something new.
+        sender.id = "two"
+        sender.cutAfter = 20
+        _ = await load(store, library)
+        sender.cutAfter = nil
+        _ = await load(store, library)
+        XCTAssertEqual(sender.haves, [nil, "one", "one", nil])
+        XCTAssertEqual(sender.asked.last, "two 20")
+    }
+
+    func testThePINIsAskedFor() async {
+        let library = await PackLibrary.of([Piece(key: "a", mtime: 1)]), store = makeStore(), calls = Box(0)
+        store.onPINNeeded = { calls.value += 1 }
+        sender.error = .noAnswer
+        _ = await load(store, library)
+        XCTAssertEqual(calls.value, 0)
+        sender.error = .pinNeeded
+        let failure = await load(store, library)
+        XCTAssertEqual(failure as? FrameError, .pinNeeded)
+        XCTAssertEqual(calls.value, 1)
+    }
+
     /// Right after the first connection the frame is still drawing some.
     func testWhatWasNotDrawnYetComesSoon() async throws {
         let start = Date(), library = await PackLibrary.of([Piece(key: "a", mtime: 1), Piece(key: "b", mtime: 1)])
@@ -382,7 +427,9 @@ class FrameAPIOnlyPack: FrameAPI {
     var answer: Picture?
     private(set) var pictures = 0
 
-    func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws { throw FrameError.noAnswer }
+    func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+        throw FrameError.noAnswer
+    }
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture {
         pictures += 1
         guard let answer else { throw FrameError.noAnswer }

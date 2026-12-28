@@ -343,6 +343,13 @@ final class FrameStoreTests: XCTestCase {
         try await until("silent now") { store.link.isLost }
     }
 
+    func testThePicturesNeedThePIN() async throws {
+        let store = try await makeFreshStore(pin: "1234")
+        store.picturesNeedPIN()
+        XCTAssertEqual(store.link, .pinNeeded)
+        XCTAssertEqual(keptPINs, [nil], "As when the lists need another one")
+    }
+
     // MARK: To the wall
 
     func testNextThreeTimesIsThreeRequests() async throws {

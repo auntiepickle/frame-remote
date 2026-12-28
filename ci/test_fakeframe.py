@@ -1075,9 +1075,20 @@ class Pack(Case):
         fake(can=["large"])
         self.assertEqual(get(self.PATH).status, 404)
 
-    def test_it_needs_no_pin(self):
+    def test_it_needs_the_pin(self):
         fake(pin="1234")
-        self.assertEqual(get(self.PATH, headers={}).status, 200)
+        self.refused(get(self.PATH, headers={}), 401, "PIN required")
+        self.assertEqual(get(self.PATH, headers={"X-EO2-PIN": "1234"}).status, 200)
+
+    def test_nothing_new(self):
+        whole = get(self.PATH)
+        etag = whole.headers["ETag"]
+        self.assertEqual(etag, '"%s"' % whole.headers["X-EO2-Pack"])
+        a = get(self.PATH, headers={"If-None-Match": etag})
+        self.assertEqual((a.status, a.body, a.headers["ETag"]), (304, b"", etag))
+        self.assertEqual(get(self.PATH, headers={"If-None-Match": '"other"'}).body, whole.body)
+        fake(pendingThumbs=30)
+        self.assertEqual(get(self.PATH, headers={"If-None-Match": etag}).status, 200)
 
     def test_not_built_yet(self):
         fake(busy={"path": self.PATH, "times": 1})

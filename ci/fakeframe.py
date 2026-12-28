@@ -32,7 +32,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
                                      for the others the thumbnail. With the PIN when one is set. Without it s=960 is not known and the usual 169 x 300 comes
                          coverrow    /cover?shape=row&k0=..k2=: up to three uprights side by side; without it the four keys are missing: 400
                          pack        /pictures.pack?v=&from=: a soft picture (64 px) of every piece in one answer; without it 404. A piece that
-                                     is still being drawn and one that was uploaded are not in it
+                                     is still being drawn and one that was uploaded are not in it. With the PIN when one is set; 304 for
+                                     the ETag, which is its name
                          anyhost     numbers of private networks as Host
                          screen      /control?action=screen&on=1|0; without it on= is not read and the screen turns over
                          showfor     /show?seconds= (10 to 86400), for this one showing; without it not read
@@ -341,7 +342,7 @@ OCCASION_GROUPS = [("international", "International"), ("christian", "Christian"
 # ---- who may ask for what ----------------------------------------------------------------------------------------------------------
 CHANGING_GETS = ("/control", "/show", "/pixel/clear")
 PROTECTED_GETS = ("/file", "/screen.png", "/preview.png", "/preview.gif", "/clip.webp", "/filter/preview.webp", "/library.json",
-                  "/log.json", "/when", "/occasions", "/wall.json", "/arcade/cartridges", "/arcade/play", "/settings.json", "/config",
+                  "/pictures.pack", "/log.json", "/when", "/occasions", "/wall.json", "/arcade/cartridges", "/arcade/play", "/settings.json", "/config",
                   "/setup/profile.json")
 HEAVY_GETS = ("/thumb", "/pictures.pack", "/cover", "/preview.png", "/preview.gif", "/clip.json", "/clip.webp", "/screen.png",
               "/filter/preview.webp", "/scene.gif", "/pixel/swatch.png", "/pixel/text.png", "/notes/preview.webp", "/collection.json", "/library.json",
@@ -1942,7 +1943,10 @@ def _pack(h, f, q):
     data = pack_of(f)
     name, start = hashlib.sha1(data).hexdigest()[:16], q.get("from") or ""
     start = int(start) if q.get("v") == name and start.isdigit() and int(start) < len(data) else 0
-    h.trickle(data[start:], {"X-EO2-Pack": name, "X-EO2-Pack-From": str(start), "X-EO2-Pack-Size": str(len(data))})
+    etag = '"%s"' % name
+    if etag in [x.strip() for x in (h.headers.get("If-None-Match") or "").split(",")]:
+        return h.not_changed(etag, "no-store")
+    h.trickle(data[start:], {"ETag": etag, "X-EO2-Pack": name, "X-EO2-Pack-From": str(start), "X-EO2-Pack-Size": str(len(data))})
 
 
 def file_of(p):

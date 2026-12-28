@@ -310,6 +310,28 @@ final class GettingReadyTests: XCTestCase {
         XCTAssertTrue(ready.isDone)
     }
 
+    /// The PIN was set or changed meanwhile. That is no broken link.
+    func testThePackNeedsThePIN() async {
+        stage.plan = makePlan()
+        stage.packTries = [FrameError.pinNeeded]
+        let ready = stage.makeReady(), since = Box<Int?>(nil), hasAsked = Box(false)
+        stage.onStep = { [stage] step in
+            XCTAssertFalse(ready.isLost)
+            guard stage.log.contains("pack") else { return }
+            // As the store says it.
+            if since.value == nil {
+                since.value = step
+                stage.link = .pinNeeded
+            }
+            if ready.page.main?.act == .pin { hasAsked.value = true }
+            if step == (since.value ?? 0) + 20 { stage.link = .fresh }
+        }
+        await ready.run()
+        XCTAssertTrue(ready.isDone)
+        XCTAssertTrue(hasAsked.value)
+        XCTAssertEqual(stage.log, ["lists", "pack", "pack", "games"])
+    }
+
     // MARK: Older frames
 
     func testAFrameWithoutThePack() async {

@@ -94,12 +94,15 @@ actor PackFile {
 
     // MARK: Writing
 
-    /// Whoever fetches, first of all: his number for everything that follows, and where the frame shall begin.
-    func open() -> (turn: Int, id: String?, from: Int) {
+    /// Whoever fetches, first of all: his number for everything that follows, and where the frame shall begin. `have`: the name of the
+    /// whole one, if nothing has to be gone on with.
+    func open() -> (turn: Int, id: String?, from: Int, have: String?) {
         turn += 1
         close()
-        guard let id = about.part, let here = self.size(of: part), here > 0, here < about.size else { return (turn, nil, 0) }
-        return (turn, id, here)
+        guard let id = about.part, let here = self.size(of: part), here > 0, here < about.size else {
+            return (turn, nil, 0, self.size(of: whole) == nil ? nil : about.whole)
+        }
+        return (turn, id, here, nil)
     }
 
     /// The frame has said what comes. False: it is the one that is here already.
