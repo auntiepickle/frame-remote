@@ -317,7 +317,7 @@ final class AppModel {
         self.ready = nil
         isOpening = false
         hasLooked = true
-        if ready.isDone { sync?.isUpToDate() }
+        if ready.hasPack { sync?.isUpToDate() }
         if let id = store?.record.id, byHand || PackFile.isThere(for: id), !waited.contains(id.uuidString) { waited.append(id.uuidString) }
         defaults.removeObject(forKey: Keys.unready)
     }

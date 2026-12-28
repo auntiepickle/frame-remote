@@ -178,13 +178,17 @@ final class CollectionTests: XCTestCase {
     /// The button fills the screen with the piece that is in front, and not with the one that hangs. The way back leads to its panel.
     @MainActor
     func testPreviewOnTheWholeScreen() throws {
-        let app = start()
+        let app = start(["-testEmpty"])
+        // In a window that is hardly higher than wide the picture stands beside its words, and cannot be larger.
+        try XCTSkipIf(app.frame.height < 1.2 * app.frame.width, "Not in this window")
         open(hung, app)
-        tile("Moonlight", app).tap()
+        let moonlight = tile("Moonlight", app), key = String(moonlight.identifier.dropFirst("piece.".count))
+        XCTAssertTrue(key.hasPrefix("local:"))
+        moonlight.tap()
         XCTAssertTrue(app.buttons["piece.hang"].waitForExistence(timeout: 10))
         pause(2)
         let fill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fill the screen with'")).firstMatch
-        try XCTSkipUnless(fill.exists, "Here the picture always stands beside its words")
+        XCTAssertTrue(fill.waitForExistence(timeout: 5))
         XCTAssertTrue(fill.label.contains("Moonlight"), fill.label)
         fill.tap()
         let name = app.staticTexts["preview.title"], hang = app.buttons["preview.hang"]
@@ -194,6 +198,23 @@ final class CollectionTests: XCTestCase {
         XCTAssertTrue(hang.exists)
         pause(2)
         take("preview-full", app)
+        // The key of the piece whose picture lies there.
+        let shown = app.descendants(matching: .any)["test.preview"].firstMatch
+        XCTAssertEqual(shown.label, "shows: \(key)")
+
+        // Somebody else sends another piece to the wall.
+        try frame.set(#"{"build": 5}"#)
+        try frame.show("Drum Bridge")
+        for _ in 0..<6 {
+            pause(1)
+            XCTAssertEqual(shown.label, "shows: \(key)")
+            XCTAssertTrue(name.label.hasPrefix("Moonlight"))
+        }
+        take("preview-other-move", app)
+        try frame.set(#"{"build": null}"#)
+        waitUntil("the other one hangs", 30) { self.hangs("Drum Bridge") }
+        pause(3)
+        XCTAssertEqual(shown.label, "shows: \(key)")
 
         app.buttons["Close the preview"].firstMatch.tap()
         waitUntil("the preview is gone", 10) { !name.exists }
@@ -202,8 +223,8 @@ final class CollectionTests: XCTestCase {
         XCTAssertTrue(self.title(app).hasPrefix("Moonlight"))
         take("preview-back", app)
 
-        // From there it can be hung as well.
-        fill.tap()
+        // A double tap opens it, and does not close it again. From there it can be hung as well.
+        fill.doubleTap()
         XCTAssertTrue(hang.waitForExistence(timeout: 10))
         pause(1)
         hang.tap()
@@ -211,6 +232,25 @@ final class CollectionTests: XCTestCase {
         pause(1)
         XCTAssertEqual(self.title(app), "", "Nothing is open")
         take("preview-hung", app)
+    }
+
+    /// It comes to the wall while somebody looks at it, but not from here: the panel stays.
+    @MainActor
+    func testPreviewThatIsHungElsewhere() throws {
+        let app = start(["-testEmpty"])
+        try XCTSkipIf(app.frame.height < 1.2 * app.frame.width, "Not in this window")
+        open(hung, app)
+        tile("Moonlight", app).tap()
+        let fill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fill the screen with'")).firstMatch
+        XCTAssertTrue(fill.waitForExistence(timeout: 10))
+        pause(2)
+        fill.tap()
+        let name = app.staticTexts["preview.title"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        try frame.show("Moonlight")
+        waitUntil("the preview is over", 40) { !name.exists }
+        XCTAssertTrue(app.descendants(matching: .any)["piece.hangs"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(title(app).hasPrefix("Moonlight"), "The panel is still open")
     }
 
     // MARK: Without the frame, and behind a dark screen
@@ -265,6 +305,14 @@ final class CollectionTests: XCTestCase {
     }
 
     // MARK: Steps
+
+    /// What the frame itself says.
+    private func hangs(_ title: String) -> Bool {
+        guard let text = try? frame.ask("GET", "/state"),
+              let state = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              let current = (state["media"] as? [String: Any])?["current"] as? [String: Any] else { return false }
+        return (current["title"] as? String)?.hasPrefix(title) == true
+    }
 
     /// Opens the Collection, and waits for its pictures.
     @MainActor

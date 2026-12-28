@@ -144,7 +144,7 @@ extension WallSurface {
     func work(_ view: some View, isInSight: Bool) -> some View {
         let wanted = wish(isInSight: isInSight)
         let hanging = store.state?.media?.current?.key
-        let held = store.going == nil ? viewed : store.going?.key
+        let held = WallFill.held(full: full, viewed: viewed, store.going)
         let known = held.flatMap { store.pieces[$0] }
         return clocks(view)
             .task(id: wanted) { await screen.hang(wanted, model.pictures, isReduced: isReduced) }

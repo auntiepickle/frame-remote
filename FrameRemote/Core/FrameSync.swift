@@ -2,6 +2,20 @@ import Accessibility
 import Foundation
 import Observation
 
+/// One picture that is asked for by itself.
+struct SyncPiece: Equatable, Sendable {
+    enum Answer: Equatable, Sendable {
+        case came
+        /// The frame is drawing it.
+        case beingMade
+        /// The frame has none.
+        case unknown
+    }
+
+    var name: PicturePack.Name
+    var ref: PictureRef
+}
+
 /// What `FrameSync` needs of the app. The tests have their own.
 @MainActor
 struct SyncSource {
@@ -9,12 +23,18 @@ struct SyncSource {
     /// Asks the frame now, and not for what is a minute old.
     var readState: @MainActor () async throws -> Void
     var readLists: @MainActor () async throws -> Void
-    /// The soft pictures that the lists promise and the phone does not have, or not as they are now. nil: a frame without the pack, where
-    /// nobody can tell.
+    /// The pieces of which the phone has no picture as they are now, neither out of the pack nor by itself. nil: a frame without the pack,
+    /// where nobody can tell.
     var missing: @MainActor () async -> Set<PicturePack.Name>?
     /// Where the pictures come from: so far the frame alone. One try, which goes on where the last one broke off. `begun`: there are new
     /// ones, and they are on their way. Whoever adds a second place asks it here, before the frame.
     var readPictures: @MainActor (_ begun: @escaping @MainActor @Sendable () -> Void) async throws -> Void
+    /// Those of the pieces that are on the frame now.
+    var present: @MainActor (Set<PicturePack.Name>) async -> Set<PicturePack.Name>
+    /// These pieces, the newest first. The frame makes its pack anew only some minutes after a change, and until then sends the old one: so
+    /// a new picture is asked for by itself.
+    var newest: @MainActor (Set<PicturePack.Name>) async -> [SyncPiece]
+    var one: @MainActor (SyncPiece) async throws -> SyncPiece.Answer
     /// What is in sight asks once more for what it lacks, also for what was not there the last time. Returns when that is through.
     var askAgain: @MainActor () async -> Void
     /// Takes away the pictures of pieces that are gone or look different now. Last of all: until then something is seen.
@@ -35,8 +55,12 @@ extension SyncSource {
                       guard store.can.contains("pack") else { return nil }
                       await pictures.packIsRead()
                       // One that the frame itself cannot read has no picture.
-                      let library = await PackLibrary.of(store.pieces.values.filter { $0.error == nil })
-                      return library.lacking(in: pictures.soft.pack)
+                      let pieces = store.pieces.values.filter { $0.error == nil }
+                      let lacking = await PackLibrary.of(pieces).lacking(in: pictures.soft.pack)
+                      guard !lacking.isEmpty else { return [] }
+                      let found = await PackLibrary.pieces(lacking, of: pieces)
+                      let kept = await pictures.areKept(found.map { $0.piece.tile })
+                      return Set(found.filter { !kept.contains($0.piece.tile) }.map { $0.name })
                   },
                   readPictures: { begun in
                       guard store.can.contains("pack") else { return }
@@ -44,8 +68,24 @@ extension SyncSource {
                       let library = await PackLibrary.of(Array(store.pieces.values))
                       try await pictures.loadPack(for: library, { _, _ in }, show: { _ in begun() })
                   },
+                  present: { names in Set(await PackLibrary.pieces(names, of: Array(store.pieces.values)).map { $0.name }) },
+                  newest: { names in
+                      await PackLibrary.pieces(names, of: Array(store.pieces.values)).map { SyncPiece(name: $0.name, ref: $0.piece.tile) }
+                  },
+                  one: { piece in
+                      do {
+                          return try await pictures.fetch(piece.ref) ? .came : .beingMade
+                      } catch let error as FrameError {
+                          switch error {
+                          case .refused, .notAFrame, .unreadable: return .unknown
+                          default: throw error
+                          }
+                      } catch is PictureError {
+                          return .unknown
+                      }
+                  },
                   askAgain: {
-                      pictures.forgetMisses()
+                      pictures.soft.askAgain()
                       for _ in 0..<50 {
                           guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !pictures.queue.isCalm else { return }
                       }
@@ -55,7 +95,9 @@ extension SyncSource {
                   holdOthers: { isHeld in
                       pictures.isSyncing = isHeld
                       // What is under way for later is dropped.
-                      if isHeld { pictures.queue.onUrgent?() }
+                      guard isHeld else { return }
+                      pictures.queue.onUrgent?()
+                      pictures.forgetMisses()
                   },
                   tell: { store.tell($0) }, announce: { AccessibilityNotification.Announcement($0).post() })
     }
@@ -73,11 +115,11 @@ final class FrameSync {
         case getting(Int)
         /// The link broke. It goes on when the frame answers again.
         case broken
-        /// So many new ones have come. nil: the frame was asked, and more nobody knows.
-        case done(Int?)
-        /// The frame is still making the pictures. They come by themselves.
-        case later
-        case failed
+        /// So many new ones have come, and so many the frame is still making: those come by themselves. nil: the frame was asked, and more
+        /// nobody knows.
+        case done(Int?, waiting: Int)
+        /// nil: nobody can say why.
+        case failed(FrameError?)
     }
 
     enum Seconds {
@@ -90,6 +132,13 @@ final class FrameSync {
         static let longest = 600.0
         /// So long the result stands there.
         static let result = 10.0
+        /// How often it looks, without asking the frame, whether those have come that were still being made.
+        static let look = 60.0
+        /// So long all pictures may take that are asked for one by one. So many are at most.
+        static let singles = 30.0
+        static let most = 20
+        /// Of a piece that has none after this time there never will be one, and nobody has to be told of it.
+        static let making = 3600.0
     }
 
     private(set) var moment = Moment.rest
@@ -110,7 +159,11 @@ final class FrameSync {
     @ObservationIgnored private var seconds = 0.0
     /// Those that were missing at any moment of this run.
     @ObservationIgnored private var wanted: Set<PicturePack.Name> = []
-    private nonisolated static let name = "synced"
+    /// The frame says that there is no picture of these.
+    @ObservationIgnored private var without: Set<PicturePack.Name> = []
+    /// Since when a piece is known to be without its picture.
+    @ObservationIgnored private var since: [PicturePack.Name: Date]
+    private nonisolated static let name = "synced", waits = "syncWaits"
 
     init(_ source: SyncSource, kept: Kept? = nil, now: @escaping @MainActor () -> Date = { Date() },
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
@@ -118,6 +171,7 @@ final class FrameSync {
         self.kept = kept
         self.now = now
         self.pause = pause
+        since = kept?.read([PicturePack.Name: Date].self, FrameSync.waits)?.value ?? [:]
         at = kept?.read(Date.self, FrameSync.name)?.value
     }
 
@@ -133,6 +187,7 @@ final class FrameSync {
         hasLists = false
         trouble = nil
         wanted = []
+        without = []
         seconds = 0
         source.announce("Syncing")
         source.holdOthers(true)
@@ -178,17 +233,14 @@ final class FrameSync {
             do {
                 let result = try await once()
                 try Task.checkCancellation()
-                if result != .later { isUpToDate() }
+                if case .done(_, waiting: 0) = result { isUpToDate() }
                 return end(result)
             } catch {
                 if Task.isCancelled { return }
                 // Another fetch of the pack has taken its turn: once more.
                 let problem = error is CancellationError ? FrameError.busy : error as? FrameError ?? .unreadable
                 if !hasLists { trouble = problem }
-                guard FrameSync.isWorthTrying(problem), seconds < Seconds.longest else {
-                    if problem == .pinNeeded { source.tell(problem) }
-                    return end(.failed)
-                }
+                guard FrameSync.isWorthTrying(problem), seconds < Seconds.longest else { return giveUp(problem) }
                 if moment != .broken, problem != .busy {
                     moment = .broken
                     source.announce(SyncWords.broken)
@@ -196,7 +248,9 @@ final class FrameSync {
                 do {
                     try await wait(Seconds.rest)
                     while source.link() != .fresh {
-                        guard seconds < Seconds.longest else { return end(.failed) }
+                        // The frame answers, or could, and somebody has to do something first.
+                        if let problem = FrameSync.problem(source.link()) { return giveUp(problem) }
+                        guard seconds < Seconds.longest else { return giveUp(problem) }
                         try await wait(Seconds.step)
                     }
                 } catch {
@@ -216,27 +270,54 @@ final class FrameSync {
         let missing = await source.missing()
         // Some may have come before the link broke, and they count, too.
         wanted.formUnion(missing ?? [])
-        let isMade = try await pictures(missing?.count ?? 0)
+        // Whether the frame has a new pack or not, and however long it takes to make one: what is lacking then is asked for by itself.
+        try await pictures(missing?.count ?? 0)
+        try await singles(await source.missing() ?? [])
         await source.askAgain()
-        let left = await source.missing()
+        let left = await source.missing(), stillThere = await source.present(wanted)
         try Task.checkCancellation()
         await source.tidy()
-        guard isMade else { return .later }
-        return .done(left.map { wanted.subtracting($0).count })
+        guard let left else { return .done(nil, waiting: 0) }
+        return .done(stillThere.subtracting(left).count, waiting: waited(left).count)
     }
 
-    /// Honours what the frame says when it is still making them. False: it takes too long.
-    private func pictures(_ count: Int) async throws -> Bool {
+    /// One after the other, the newest first.
+    private func singles(_ names: Set<PicturePack.Name>) async throws {
+        guard !names.isEmpty else { return }
+        let all = await source.newest(names), end = now().addingTimeInterval(Seconds.singles)
+        for piece in all.prefix(Seconds.most) where now() < end {
+            try Task.checkCancellation()
+            switch try await source.one(piece) {
+            case .came: getting(names.count)
+            case .beingMade: break
+            case .unknown: without.insert(piece.name)
+            }
+        }
+    }
+
+    /// Those of them that the frame is still making. One that lacks its picture for an hour will not get it.
+    private func waited(_ left: Set<PicturePack.Name>) -> Set<PicturePack.Name> {
+        let date = now(), before = since
+        since = Dictionary(uniqueKeysWithValues: left.map { ($0, before[$0] ?? date) })
+        if since != before, let kept {
+            let since = self.since
+            Task.detached { kept.write(since, etag: nil, FrameSync.waits) }
+        }
+        return left.subtracting(without).filter { abs(date.timeIntervalSince(since[$0] ?? date)) < Seconds.making }
+    }
+
+    private func getting(_ count: Int) {
+        if isRunning, count > 0, moment != .getting(count) { moment = .getting(count) }
+    }
+
+    /// Honours what the frame says when it is still making them, but not for ever.
+    private func pictures(_ count: Int) async throws {
         let end = seconds + Seconds.building
         while true {
             do {
-                try await source.readPictures { [weak self] in
-                    guard let self, self.isRunning, count > 0, self.moment != .getting(count) else { return }
-                    self.moment = .getting(count)
-                }
-                return true
+                return try await source.readPictures { [weak self] in self?.getting(count) }
             } catch let making as PackInTheMaking {
-                guard seconds + making.after <= end else { return false }
+                guard seconds + making.after <= end else { return }
                 try await wait(making.after)
             }
         }
@@ -253,11 +334,44 @@ final class FrameSync {
         source.announce(SyncWords.line(result, at: at, now: now()))
     }
 
-    /// The result stands there once, and then when that was.
+    private func giveUp(_ problem: FrameError) {
+        if problem == .pinNeeded { source.tell(problem) }
+        if !hasLists { trouble = problem }
+        end(.failed(problem))
+    }
+
+    /// Why it is of no use to wait for this link. nil: it may come back by itself.
+    private static func problem(_ link: LinkState) -> FrameError? {
+        switch link {
+        case .pinNeeded: return .pinNeeded
+        case .networkRefused: return .networkRefused
+        case .unknownName: return .unknownName
+        case .asking, .fresh, .silent, .starting: return nil
+        }
+    }
+
+    /// The result stands there once, and then when that was. While the frame is still making some, that is what stands there.
     private func letGo() {
+        if case .done(_, let waiting) = moment, waiting > 0 { return lookLater() }
         after = Task { [weak self, pause] in
             guard (try? await pause(.seconds(Seconds.result))) != nil, let self, !Task.isCancelled, !self.isRunning else { return }
             self.moment = .rest
+        }
+    }
+
+    private func lookLater() {
+        after = Task { [weak self, pause] in
+            while (try? await pause(.seconds(Seconds.look))) != nil, let self, !Task.isCancelled, !self.isRunning {
+                let left = await self.source.missing() ?? []
+                guard !Task.isCancelled, !self.isRunning else { return }
+                let waiting = self.waited(left).count
+                guard waiting > 0 else {
+                    self.isUpToDate()
+                    self.moment = .rest
+                    return
+                }
+                if self.moment != .done(0, waiting: waiting) { self.moment = .done(0, waiting: waiting) }
+            }
         }
     }
 
@@ -280,11 +394,18 @@ enum SyncWords {
         case .asking: return "Asking the frame…"
         case .getting(let count): return "Getting \(pictures(count))"
         case .broken: return broken
-        case .done(let count):
+        case .done(let count, let waiting):
             guard let count else { return "Synced" }
-            return count == 0 ? "Up to date" : pictures(count)
-        case .later: return "The frame is still getting the new ones ready."
-        case .failed: return "That didn’t work. Try again."
+            if waiting == 0 { return count == 0 ? "Up to date" : pictures(count) }
+            if count == 0 { return waiting == 1 ? "1 picture is still being made" : "\(waiting.formatted()) pictures are still being made" }
+            return "\(pictures(count)), \(waiting.formatted()) still being made"
+        case .failed(let problem):
+            switch problem {
+            case .pinNeeded: return "Your frame asks for its PIN."
+            case .networkRefused: return "Allow Local Network in Settings."
+            case .unknownName: return "Your frame does not accept this address yet."
+            default: return "That didn’t work. Try again."
+            }
         }
     }
 

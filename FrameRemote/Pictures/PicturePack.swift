@@ -150,6 +150,13 @@ struct PackLibrary: Sendable, Equatable {
         }.keys)
     }
 
+    /// The pieces with these names, the newest first. Not on the main thread either.
+    static func pieces(_ names: Set<PicturePack.Name>, of pieces: [Piece]) async -> [(name: PicturePack.Name, piece: Piece)] {
+        pieces.map { (name: PicturePack.name(of: $0.key), piece: $0) }
+            .filter { names.contains($0.name) }
+            .sorted { ($0.piece.mtime ?? 0, $0.piece.key) > ($1.piece.mtime ?? 0, $1.piece.key) }
+    }
+
     /// Not on the main thread: these are some thousand hashes.
     static func of(_ pieces: [Piece]) async -> PackLibrary {
         var library = PackLibrary(), sum: UInt64 = 0

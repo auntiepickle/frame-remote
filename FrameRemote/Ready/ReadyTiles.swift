@@ -10,7 +10,7 @@ struct ReadyTiles: View {
     @Environment(\.accessibilityReduceMotion) private var isReduced
 
     var body: some View {
-        TileLayers(tiles: wall.tiles, grid: grid, isCalm: isReduced || ProcessInfo.processInfo.isLowPowerModeEnabled)
+        TileLayers(tiles: wall.tiles, grid: grid, isCalm: isReduced || ProcessInfo.processInfo.isLowPowerModeEnabled, wall: wall)
             .frame(width: space.size.width, height: space.size.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -25,15 +25,24 @@ private struct TileLayers: UIViewRepresentable {
     let tiles: [CGImage]
     let grid: ReadyGrid
     let isCalm: Bool
+    let wall: ReadyWall
 
     func makeUIView(context: Context) -> TileWall { TileWall() }
-    func updateUIView(_ view: TileWall, context: Context) { view.show(tiles, grid, isCalm: isCalm) }
+    func updateUIView(_ view: TileWall, context: Context) {
+        view.show(tiles, grid, isCalm: isCalm)
+        #if DEBUG
+        let count = view.count, wall = self.wall
+        // Not while the views are being updated.
+        if TestArguments().countsEmpty { Task { @MainActor in if wall.hanging != count { wall.hanging = count } } }
+        #endif
+    }
 }
 
 private final class TileWall: UIView {
     private var grid = ReadyGrid()
     private var hanging = ReadyHanging()
     private var pictures: [CALayer] = []
+    var count: Int { pictures.filter { !$0.isHidden && $0.contents != nil && $0.opacity > 0 }.count }
 
     init() {
         super.init(frame: .zero)

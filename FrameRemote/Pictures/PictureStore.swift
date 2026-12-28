@@ -173,6 +173,12 @@ final class PictureStore {
         await folder.has(ref.name, .pictures)
     }
 
+    /// Those of them that lie there.
+    func areKept(_ refs: [PictureRef]) async -> Set<PictureRef> {
+        let isThere = await folder.has(all: refs.map { $0.name }, .pictures)
+        return Set(zip(refs, isThere).filter { $0.1 }.map { $0.0 })
+    }
+
     /// Into the phone's folder, and not into memory: for when somebody will want to see it. After everything that somebody waits for.
     /// False: the frame is still drawing it.
     func fetch(_ ref: PictureRef) async throws -> Bool {
@@ -199,10 +205,7 @@ final class PictureStore {
     }
 
     /// What was not there the last time may be there now.
-    func forgetMisses() {
-        drawing = [:]
-        soft.askAgain()
-    }
+    func forgetMisses() { drawing = [:] }
 
     /// Takes the files away that nobody will ask for any more: of a piece that is gone, or as it was before it changed.
     func keepOnly(_ galleries: [Gallery], _ pieces: [PieceKey: Piece], can: Set<String>) async {

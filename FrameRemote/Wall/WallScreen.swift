@@ -4,6 +4,8 @@ import UIKit
 /// A picture on the screen. Two are the same only if they are the same one: a new one is faded in.
 struct WallImage: Identifiable, Equatable {
     let id: Int
+    /// Which piece it shows.
+    let key: PieceKey
     let image: UIImage
 
     static func == (one: WallImage, other: WallImage) -> Bool { one.id == other.id }
@@ -58,6 +60,8 @@ final class WallScreen {
     /// Something was on its way, until then. What the wall's own clock hangs is not announced.
     @ObservationIgnored private var isAwaited = false
     @ObservationIgnored private var endedAt: Date?
+    /// Somebody looks at this one: it stays in front when another one comes to the wall.
+    @ObservationIgnored private var lookedAt: PieceKey?
     /// The piece after the one that was taken down: when it goes, too, the way back goes with it.
     @ObservationIgnored private var follower: PieceKey?
     /// When the hint for the first time was said, and whether it has come once more since.
@@ -95,9 +99,9 @@ final class WallScreen {
                 if Task.isCancelled { return }
                 // The first one is simply there.
                 withAnimation(piece == nil ? nil : Motion.place(isReduced)) {
-                    letGo()
+                    if lookedAt == nil || coming?.key != lookedAt { letGo() }
                     isWaiting = false
-                    show(new, first.map { next($0.image) }, wanted)
+                    show(new, first.map { next($0.image, new.key) }, wanted)
                 }
                 hasArrived = wasAwaited
                 known = first?.quality
@@ -110,14 +114,14 @@ final class WallScreen {
             }
             // What lay over it is gone: the picture from before is at hand.
             if wasCovered, !wanted.isCovered, let before = pictures.held(.wall(new.key, stamp: "", width: nil)) {
-                image = next(before)
+                image = next(before, new.key)
             }
             known = image == nil ? nil : .sharp
         }
         await makeLight()
         for quality in [Quality.small, .tile] where wanted.canAsk && !wanted.isCovered && (known ?? .nothing) < quality {
             guard let better = await soft(quality, new.key, wanted, pictures) else { continue }
-            image = next(better.image)
+            image = next(better.image, new.key)
             await makeLight()
         }
         await sharpen(new.key, wanted, pictures)
@@ -155,7 +159,7 @@ final class WallScreen {
                 let new = try await pictures.load(.wall(key, stamp: wanted.look, width: wanted.width), isUrgent: true)
                 if Task.isCancelled { return }
                 let isOther = look != wanted.look
-                image = next(new)
+                image = next(new, key)
                 look = wanted.look
                 misses = 0
                 if isOther { await makeLight() }
@@ -174,19 +178,19 @@ final class WallScreen {
     private func takeOwn(_ key: PieceKey, _ wanted: WallWanted, _ pictures: PictureStore) async {
         guard let own = try? await pictures.load(.page(key, t: PictureRef.stamp(wanted.mtime)), isUrgent: true), !Task.isCancelled,
               abs(own.size.width / max(own.size.height, 1) - 0.5625) < 0.01 else { return }
-        image = next(own)
+        image = next(own, key)
     }
 
     private func makeLight() async {
         guard let image, light?.id != image.id, let picture = image.image.cgImage else { return }
         guard let made = await Glow.light(of: picture), !Task.isCancelled else { return }
-        light = WallImage(id: image.id, image: UIImage(cgImage: made))
+        light = WallImage(id: image.id, key: image.key, image: UIImage(cgImage: made))
     }
 
     // MARK: What comes
 
     /// `going` is the store's; nil: it is over, and `hang` has what hangs now. `key` is the piece to hold in front: the one that comes, or
-    /// one that somebody looks at.
+    /// one that somebody looks at, also while another one comes.
     func hold(_ going: Going?, _ key: PieceKey?, _ known: Piece?, _ pictures: PictureStore, hanging: PieceKey?, isReduced: Bool) async {
         if let going {
             isAwaited = true
@@ -199,12 +203,14 @@ final class WallScreen {
         }
         // Nothing is to be held any more. What hangs now stays in front until its picture is in its place.
         var isOver = key == nil && (going != nil || coming?.key != hanging)
-        if case .failed? = going?.step { isOver = true }
+        let isAwaitedOne = going != nil && (key == nil || going?.key == key)
+        if case .failed? = going?.step, isAwaitedOne { isOver = true }
+        lookedAt = isAwaitedOne ? nil : key
         guard !isOver, let key, key != piece?.key else {
             if isOver || key != nil { withAnimation(Motion.words(isReduced)) { letGo() } }
             return
         }
-        let new = WallWords.piece(key, title: going?.title, known)
+        let new = WallWords.piece(key, title: isAwaitedOne ? going?.title : nil, known)
         if coming?.key != key {
             withAnimation(Motion.words(isReduced)) {
                 letGo()
@@ -238,7 +244,7 @@ final class WallScreen {
 
     private func put(_ new: UIImage, _ key: PieceKey, _ isReduced: Bool) {
         guard !Task.isCancelled, coming?.key == key, !isSettling else { return }
-        withAnimation(Motion.words(isReduced)) { comingImage = next(new) }
+        withAnimation(Motion.words(isReduced)) { comingImage = next(new, key) }
     }
 
     private func letGo() {
@@ -248,6 +254,12 @@ final class WallScreen {
     }
 
     // MARK: Pictures
+
+    /// The picture of this very piece, if it is on the screen: held in front, or on the wall.
+    func picture(of key: PieceKey) -> WallImage? {
+        if let comingImage, comingImage.key == key { return comingImage }
+        return image.flatMap { $0.key == key ? $0 : nil }
+    }
 
     private enum Quality: Int, Comparable {
         case nothing, small, tile, sharp
@@ -279,9 +291,9 @@ final class WallScreen {
         return (image, quality)
     }
 
-    private func next(_ image: UIImage) -> WallImage {
+    private func next(_ image: UIImage, _ key: PieceKey) -> WallImage {
         count += 1
-        return WallImage(id: count, image: image)
+        return WallImage(id: count, key: key, image: image)
     }
 
     // MARK: Answers
@@ -292,8 +304,8 @@ final class WallScreen {
         if kind == .tip { tipAt = Date() }
     }
 
-    /// Something opens over the wall, and the hint goes: there is no picture to be tapped. True: hardly anybody can have read it, and it may
-    /// come back, once, when the wall is alone again.
+    /// Something opens over the wall, and the hint goes: there is no picture to be tapped. True: hardly anybody can have read it, and it
+    /// may come back, once, when the wall is alone again.
     func opensOverTip(at date: Date = Date()) -> Bool {
         guard answer?.kind == .tip else { return false }
         answer = nil

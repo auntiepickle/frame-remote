@@ -13,6 +13,13 @@ enum WallFill: Equatable {
         guard let viewed, viewed != hanging, held == nil || held == viewed else { return .wall }
         return .piece(viewed)
     }
+
+    /// Which piece is held in front of the wall: the one that is on its way there, or the one whose panel is open. `full`: the one that
+    /// fills the screen. It stays there whatever anybody else sends to the wall meanwhile.
+    static func held(full: PieceKey?, viewed: PieceKey?, _ going: Going?) -> PieceKey? {
+        if let full { return full }
+        return going == nil ? viewed : going?.key
+    }
 }
 
 /// On the picture of a piece that fills the screen and does not hang: what it is, the way to hang it, and the way back.
@@ -27,6 +34,8 @@ struct PreviewCover: View {
     /// nil: the way back stands in the column.
     let corner: CGRect?
     let foot: CGRect
+    /// For the tests: whose picture is shown.
+    var shown = ""
     let hang: () -> Void
     let back: () -> Void
 
@@ -49,6 +58,9 @@ struct PreviewCover: View {
                     .at(corner)
             }
             label.at(foot, .bottom)
+            #if DEBUG
+            if TestArguments().countsEmpty { TestMark(id: "test.preview", text: "shows: \(shown)") }
+            #endif
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)

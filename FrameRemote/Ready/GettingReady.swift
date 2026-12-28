@@ -139,6 +139,8 @@ final class GettingReady {
     var isHeldUp = false
     /// Lists and soft pictures are there.
     private(set) var hasEnough = false
+    /// The pack has come, or the phone lacked nothing of it: it is up to date.
+    private(set) var hasPack = false
     private(set) var seconds = 0.0
     /// Since something came the last time.
     private(set) var quiet = 0.0
@@ -248,7 +250,7 @@ final class GettingReady {
             try await waitForPicture()
             if !hasSoft {
                 if source.can().contains("pack") {
-                    if try await !pack(mine) { try await small() }
+                    if try await pack(mine) { hasPack = true } else { try await small() }
                 } else {
                     try await small()
                 }

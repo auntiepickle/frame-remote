@@ -46,6 +46,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
                                                {"after": 3000, "times": 2}. "Not built yet" is busy: {"path": "/pictures.pack", "times": 1}
     --pack-more 200    {"packMore": 200}       the pack has that many records more, of pieces that are not in the library: as many pictures
                                                as a real frame has, for the page of the wait
+    --pack-stays       {"packStays": true}     the pack stays as it is at the next request for it, whatever changes: the real frame makes it anew
+                                               some minutes after a change
     --max-upload-mb 1  {"maxUploadMB": 1}      an upload larger than that is refused with 413 (200)
     --build 30         {"build": 30}           a piece takes that many seconds to get ready (null: its own time)
     --fail-show TEXT   {"failShow": "TEXT"}    the next piece asked for by name fails with that text
@@ -575,6 +577,7 @@ def window_text(a, b):
 
 CONDITIONS = {"pin": None, "delay": [0.0, 0.0], "loss": 0.0, "silent": None, "lose": None, "gone": 0.0, "busy": None, "starting": 0.0,
               "unknownName": False, "can": None, "pendingThumbs": 0.0, "packSpeed": 0.0, "packCut": None, "packMore": 0,
+              "packStays": False,
               "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
               "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False, "paintings": False,
               "groups": "today", "seed": 1}
@@ -606,7 +609,7 @@ def condition(k, v):
             v = int(v or 0)
         elif k in ("build", "interval"):
             v = None if v is None else float(v)
-        elif k in ("unknownName", "music", "noCartridges", "empty", "paintings"):
+        elif k in ("unknownName", "music", "noCartridges", "empty", "paintings", "packStays"):
             v = truth(v)
         elif k == "can":
             v = None if v is None else [str(x) for x in (v.split(",") if isinstance(v, str) else v) if x]
@@ -649,6 +652,7 @@ class Frame:
         self.log = []
         self.asked = {}                         # how often a path was asked for: its next loss and wait come from it
         self.once = collections.OrderedDict()
+        self.old_pack = None                    # what /pictures.pack gave first since "packStays"
         self.upload_once = {}                   # the first answers to /upload?once=; the real one keeps them in a file
         self.later = []                         # [(when, what)]: what a request asked for and tick() does
         self.enlarged = set()                   # pieces whose large picture is there
@@ -1944,7 +1948,9 @@ def pack_of(f):
 def _pack(h, f, q):
     if "pack" not in (f.fake["can"] or []):
         return h.send(404, "text/plain", "not found")
-    data = pack_of(f)
+    # As the real one does for some minutes after a change.
+    f.old_pack = (f.old_pack or pack_of(f)) if f.fake["packStays"] else None
+    data = f.old_pack or pack_of(f)
     name, start = hashlib.sha1(data).hexdigest()[:16], q.get("from") or ""
     start = int(start) if q.get("v") == name and start.isdigit() and int(start) < len(data) else 0
     etag = '"%s"' % name
@@ -2980,7 +2986,7 @@ def main():
         ap.add_argument("--" + k, type=int)
     for k in ("fail-show", "note", "update", "can"):
         ap.add_argument("--" + k)
-    for k in ("unknown-name", "game", "notice", "music", "no-cartridges", "empty", "paintings"):
+    for k in ("unknown-name", "game", "notice", "music", "no-cartridges", "empty", "paintings", "pack-stays"):
         ap.add_argument("--" + k, action="store_true", default=None)
     ap.add_argument("--groups", choices=sorted(GROUPS))
     a = ap.parse_args()

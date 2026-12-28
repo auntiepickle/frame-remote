@@ -107,6 +107,9 @@ private struct ReadySurface: View {
         ReadyTiles(wall: ready.wall, space: ReadySpace(size: space.size, scale: scale, wall: places.wall, clock: space.safe.top,
                                                        picture: hangs ? settledPicture(page, space) : nil,
                                                        isPlain: isSolid || contrast == .increased))
+        #if DEBUG
+        if TestArguments().countsEmpty { ReadyTilesMark(wall: ready.wall) }
+        #endif
         if let ground = places.ground {
             // Everything below is read or pressed, and stands on plain ground.
             VStack(spacing: 0) {

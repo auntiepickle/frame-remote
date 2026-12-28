@@ -142,12 +142,32 @@ final class FrameTests: XCTestCase {
         waitUntil("they are on their way", 20) { self.said(sync).hasPrefix("Getting") && self.said(sync).hasSuffix("new pictures") }
         take("sync-running", app)
         try frame.set(#"{"packSpeed": 0}"#)
-        waitUntil("they are here", 40) { self.said(sync).first?.isNumber == true && self.said(sync).hasSuffix("new pictures") }
+        waitUntil("they are here", 40) { self.said(sync).first?.isNumber == true && self.said(sync).contains(" new pictures") }
         take("sync-done", app)
+        // One the frame draws only when it is asked for, and it takes some seconds.
+        pause(5)
+        sync.tap()
+        waitUntil("the last one is here", 30) { ["Up to date", "1 new picture"].contains(self.said(sync)) }
         waitUntil("it says when that was", 30) { self.said(sync) == "Synced just now" }
         sync.tap()
-        // The one that the frame draws only when it is asked for may be ready by now.
-        waitUntil("there is hardly anything more", 30) { ["Up to date", "1 new picture"].contains(self.said(sync)) }
+        waitUntil("there is nothing more", 30) { self.said(sync) == "Up to date" }
+    }
+
+    /// The frame has new pictures and still sends its old pack, as it does for some minutes: they come by themselves, and what is said is
+    /// true.
+    @MainActor
+    func testSyncBeforeTheFrameHasANewPack() throws {
+        try frame.set(#"{"pendingThumbs": true, "packStays": true}"#)
+        let app = start()
+        let sync = app.buttons["frame.sync"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        pause(4)
+        try frame.set(#"{"pendingThumbs": 0}"#)
+        sync.tap()
+        waitUntil("some have come, and some have not", 60) {
+            self.said(sync).contains(" new pictures, ") && self.said(sync).hasSuffix("still being made")
+        }
+        take("sync-waiting", app)
     }
 
     // MARK: More settings, and Connection

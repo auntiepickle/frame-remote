@@ -35,7 +35,11 @@ struct WallSurface: View {
     /// The last tap on the picture.
     @State private var steppedAt = Date.distantPast
     /// The piece that fills the screen without hanging. Its panel, and whatever lies below that, stays as it is behind it.
-    @State private var full: PieceKey?
+    @State var full: PieceKey?
+    /// "Hang now" was tapped there, for this piece.
+    @State private var hungHere: PieceKey?
+    /// When it was opened or closed the last time.
+    @State private var fullAt = Date.distantPast
     /// Not 1: iOS rounds what it scales to whole dots.
     @ScaledMetric(relativeTo: .subheadline) private var hundred: CGFloat = 100
 
@@ -65,7 +69,11 @@ struct WallSurface: View {
                 if isOpen, screen.opensOverTip() { model.hasToLearn = true }
             }
             .onChange(of: isFullOver(places)) { _, isOver in if isOver { leaveFull() } }
-            .onChange(of: full != nil && screen.piece?.key == full) { _, hangs in if hangs { becomeWall() } }
+            .onChange(of: full != nil && screen.piece?.key == full) { _, hangs in
+                guard hangs else { return }
+                // Hung by somebody else, or by the wall's own clock: whoever only looked at it is back at its panel.
+                if hungHere == full { becomeWall() } else { leaveFull() }
+            }
     }
 
     /// Whether the picture lies there cut and quiet for the first time, and somebody can be told how to see all of it.
@@ -167,6 +175,9 @@ struct WallSurface: View {
     /// The picture that is in front has the screen. If that is the wall's, whatever is open goes.
     private func fill() {
         if case .piece(let key) = front {
+            guard !isDoubleTap else { return }
+            fullAt = Date()
+            hungHere = nil
             withAnimation(Motion.place(isReduced)) { full = key }
         } else {
             model.goToWall()
@@ -184,7 +195,16 @@ struct WallSurface: View {
         return screen.piece.map { "Fill the screen with \($0.title)" } ?? "Fill the screen"
     }
 
-    private func leaveFull() { withAnimation(Motion.place(isReduced)) { full = nil } }
+    /// The buttons there and back stand in one place, and the second half of a double tap would undo the first.
+    private var isDoubleTap: Bool { fullAt.timeIntervalSinceNow > -0.35 }
+
+    private func leaveFull() {
+        fullAt = Date()
+        hungHere = nil
+        withAnimation(Motion.place(isReduced)) { full = nil }
+    }
+
+    private func backFromFull() { if !isDoubleTap { leaveFull() } }
 
     /// It cannot stay: the window has another form now, its panel is gone, or the frame could not hang it. That the panel then says.
     private func isFullOver(_ places: WallPlaces?) -> Bool {
@@ -204,6 +224,7 @@ struct WallSurface: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             full = nil
+            hungHere = nil
             isTouched = isSpoken
             model.goToWall()
         }
@@ -222,7 +243,7 @@ struct WallSurface: View {
         let step = PieceStep.of(key, store.pieces[key], now, isOff: isOff)
         ZStack {
             Colors.ground
-            if screen.comingImage == nil, screen.piece?.key != key { ProgressView().controlSize(.large).tint(Colors.faint) }
+            if screen.picture(of: key) == nil { ProgressView().controlSize(.large).tint(Colors.faint) }
         }
         .accessibilityHidden(true)
         .transition(fading)
@@ -230,7 +251,7 @@ struct WallSurface: View {
         PreviewCover(piece: viewedPiece(key), line: line?.short ?? "Preview", isWaiting: line?.short != nil && line?.mark == .wait,
                      button: button(step), link: store.link, corner: columnEdge == nil ? fullCorner(places) : nil,
                      foot: CGRect(x: places.row.minX, y: places.row.maxY - 120, width: places.row.width, height: 120),
-                     hang: { hang(key, step) }, back: { leaveFull() })
+                     shown: screen.picture(of: key)?.key ?? "", hang: { hang(key, step) }, back: { backFromFull() })
             .transition(fading)
             .zIndex(Layer.cover)
     }
@@ -253,7 +274,10 @@ struct WallSurface: View {
     /// It stays on the whole screen, and the wall comes to it.
     private func hang(_ key: PieceKey, _ step: PieceStep) {
         switch step {
-        case .hang: store.show(key)
+        case .hang:
+            store.show(key)
+            // What could not be sent has not begun.
+            if store.going?.key == key { hungHere = key }
         case .putBack: store.putBack(key, onTheWall: false)
         case .nothing, .hangs: break
         }
@@ -325,8 +349,8 @@ struct WallSurface: View {
             .transition(fading)
             .zIndex(Layer.turnOn)
         }
-        // On the whole screen it stays until the wall's own picture has its place.
-        if let held = screen.comingImage ?? (full != nil && full == screen.piece?.key ? screen.image : nil) {
+        // On the whole screen only the picture of that very piece; it stays until the wall's own has its place.
+        if let held = full == nil ? screen.comingImage : full.flatMap({ screen.picture(of: $0) }) {
             let place = full.map { fullPlace($0, places) } ?? (screen.isSettling ? places.wall : places.held)
             let isEven = full != nil || screen.isSettling
             HeldPicture(image: held, radius: isEven ? 0 : places.wall == places.content ? 18 : places.held.width * 0.055)
@@ -472,7 +496,7 @@ struct WallSurface: View {
     /// The Duo's column: from the top the way back, at the foot the two arrows.
     private func columnItems(_ places: WallPlaces?) -> [BarItem] {
         guard let places else { return [] }
-        if full != nil { return [BarItem(title: "Close the preview", symbol: Symbols.smaller, place: .pinned) { leaveFull() }] }
+        if full != nil { return [BarItem(title: "Close the preview", symbol: Symbols.smaller, place: .pinned) { backFromFull() }] }
         var items: [BarItem] = []
         if hasPage(places), !model.way.isEmpty {
             items.append(BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { model.goToWall() })

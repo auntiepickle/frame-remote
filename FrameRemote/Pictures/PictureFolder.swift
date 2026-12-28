@@ -53,6 +53,11 @@ actor PictureFolder {
         files(part)[PictureFolder.file(name)] != nil
     }
 
+    func has(all names: [String], _ part: Part) -> [Bool] {
+        let known = files(part)
+        return names.map { known[PictureFolder.file($0)] != nil }
+    }
+
     /// One that fails costs only another request later.
     func write(_ data: Data, _ name: String, _ part: Part) {
         let file = PictureFolder.file(name)

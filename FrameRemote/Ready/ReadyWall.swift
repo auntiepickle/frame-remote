@@ -7,6 +7,8 @@ import Observation
 @MainActor @Observable
 final class ReadyWall {
     private(set) var tiles: [CGImage] = []
+    /// How many of them have a place on the page, as the page itself says. Only for the tests.
+    var hanging = 0
     /// How many the page has room for.
     @ObservationIgnored var room = 0 {
         didSet { if room > oldValue { goOn() } }

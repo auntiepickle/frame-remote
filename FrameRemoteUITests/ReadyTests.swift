@@ -120,7 +120,8 @@ final class ReadyTests: XCTestCase {
         let end = Date().addingTimeInterval(60)
         while title(app).exists, Date() < end {
             // One look at it: between two the page may be gone, and that is no failure.
-            guard let now = try? bar.snapshot(), let value = (now.value as? String).flatMap({ Int($0.prefix { $0.isNumber }) }) else { continue }
+            guard let now = try? bar.snapshot(),
+                  let value = (now.value as? String).flatMap({ Int($0.prefix { $0.isNumber }) }) else { continue }
             XCTAssertGreaterThanOrEqual(value, last)
             if last == 0 { take("ready", app) }
             last = value
@@ -168,11 +169,23 @@ final class ReadyTests: XCTestCase {
             guard words.count == 3, words[1] == "of", let have = Int(words[0]), let total = Int(words[2]) else { return nil }
             return (have, total)
         }
+        let mark = app.descendants(matching: .any)["test.tiles"].firstMatch
+        // Those that hang in their places. nil: the page is gone.
+        func tiles() -> Int? { (try? mark.snapshot())?.label.split(separator: " ").last.flatMap { Int($0) } }
+        XCTAssertNotNil(tiles(), "They are counted")
         waitUntil("the first ones are here", 40) { numbers() != nil }
+        waitUntil("the first ones hang", 10) { (tiles() ?? 0) > 5 }
+        let first = tiles() ?? 0
         take("ready-first", app)
         waitUntil("some are here", 60) { numbers().map { $0.have * 3 >= $0.total } ?? !self.title(app).exists }
+        waitUntil("more of them hang", 10) { tiles().map { $0 > first } ?? !self.title(app).exists }
+        let third = tiles()
         take("ready-third", app)
         waitUntil("most are here", 60) { numbers().map { $0.have * 10 >= $0.total * 8 } ?? !self.title(app).exists }
+        if let third {
+            XCTAssertGreaterThan(third, 20)
+            waitUntil("nearly all places are taken", 10) { tiles().map { $0 > third } ?? !self.title(app).exists }
+        }
         take("ready-most", app)
         try frame.set(#"{"packSpeed": 0}"#)
         waitForWall(app)

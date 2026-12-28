@@ -13,13 +13,23 @@ private final class SyncStage {
     /// Those that the frame does not have either.
     var stays: Set<PicturePack.Name> = []
     var holds = false
+    /// The answers for one picture; without one it does not come. And what is on the frame besides those that are missing.
+    var singles: [PicturePack.Name: SyncPiece.Answer] = [:]
+    var singleTries: [any Error] = []
+    var gone: Set<PicturePack.Name> = []
+    var date = Date(timeIntervalSince1970: 1_800_000_000)
     private(set) var log: [String] = [], said: [String] = [], told: [FrameError] = []
     private(set) var isHeld: [Bool] = []
+    var looksLater = false
     var onPause: @MainActor (Double) -> Void = { _ in }
     private(set) var pauses: [Double] = []
 
+    /// With each picture that is asked for by itself.
+    var onOne: @MainActor () -> Void = {}
+
     private func one(_ name: String, _ tries: inout [any Error]) throws {
         log.append(name)
+        if name.hasPrefix("one") { onOne() }
         if !tries.isEmpty { throw tries.removeFirst() }
     }
 
@@ -33,13 +43,23 @@ private final class SyncStage {
                                     if !self.packTries.isEmpty { throw self.packTries.removeFirst() }
                                     if self.hasNewPack { self.missing = self.stays }
                                 },
+                                present: { $0.subtracting(self.gone) },
+                                newest: { $0.sorted(by: >).map { SyncPiece(name: $0, ref: .tile("\($0)", t: 1)) } },
+                                one: { piece in
+                                    try self.one("one \(piece.name)", &self.singleTries)
+                                    let answer = self.singles[piece.name] ?? .unknown
+                                    if answer == .came { self.missing?.remove(piece.name) }
+                                    return answer
+                                },
                                 askAgain: { self.log.append("sight") }, tidy: { self.log.append("tidy") },
                                 tryAgain: { self.log.append("again") }, holdOthers: { self.isHeld.append($0) },
                                 tell: { self.told.append($0) }, announce: { self.said.append($0) })
-        return FrameSync(source, pause: { time in
+        return FrameSync(source, now: { self.date }, pause: { time in
             let seconds = Double(time.components.seconds) + Double(time.components.attoseconds) / 1e18
             // The result stands there until the test is over.
-            if seconds == FrameSync.Seconds.result { return try await Task.sleep(for: .seconds(60)) }
+            if seconds == FrameSync.Seconds.result || (seconds == FrameSync.Seconds.look && !self.looksLater) {
+                return try await Task.sleep(for: .seconds(60))
+            }
             await Task.yield()
             try Task.checkCancellation()
             self.pauses.append(seconds)
@@ -69,8 +89,8 @@ final class FrameSyncTests: XCTestCase {
         XCTAssertEqual(sync.moment, .rest)
         XCTAssertNil(sync.at)
         await run(sync)
-        XCTAssertEqual(stage.log, ["state", "lists", "pack", "sight", "tidy"])
-        XCTAssertEqual(sync.moment, .done(2), "What the frame does not have either has not come")
+        XCTAssertEqual(stage.log, ["state", "lists", "pack", "one 3", "sight", "tidy"])
+        XCTAssertEqual(sync.moment, .done(2, waiting: 0), "Of the third one the frame says that it has none")
         XCTAssertNotNil(sync.at)
         XCTAssertEqual(stage.isHeld, [true, false])
         XCTAssertEqual(stage.said, ["Syncing", "2 new pictures"])
@@ -79,12 +99,93 @@ final class FrameSyncTests: XCTestCase {
 
     func testNothingNew() async {
         stage.hasNewPack = false
-        // One that the frame is still drawing. It is no news.
-        stage.missing = [7]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(0))
+        XCTAssertEqual(stage.log, ["state", "lists", "pack", "sight", "tidy"])
+        XCTAssertEqual(sync.moment, .done(0, waiting: 0))
         XCTAssertEqual(stage.said.last, "Up to date")
+        XCTAssertNotNil(sync.at)
+        sync.stop()
+    }
+
+    /// The frame makes its pack anew only some minutes after a change, and says until then that there is nothing new.
+    func testNewOnesThatThePackDoesNotHaveYet() async {
+        stage.hasNewPack = false
+        stage.missing = [1, 2, 7]
+        stage.singles = [7: .came, 2: .beingMade, 1: .came]
+        let sync = stage.makeSync()
+        await run(sync)
+        XCTAssertEqual(stage.log, ["state", "lists", "pack", "one 7", "one 2", "one 1", "sight", "tidy"], "The newest first")
+        XCTAssertEqual(sync.moment, .done(2, waiting: 1))
+        XCTAssertEqual(stage.said.last, "2 new pictures, 1 still being made")
+        XCTAssertNil(sync.at, "It is not up to date")
+        sync.stop()
+    }
+
+    /// Without asking the frame: the rest comes by itself, and then the line is true again.
+    func testTheRestComesLater() async {
+        stage.hasNewPack = false
+        stage.missing = [2, 3]
+        stage.singles = [2: .beingMade, 3: .beingMade]
+        stage.looksLater = true
+        let looks = Box(0)
+        stage.onPause = { [stage] seconds in
+            guard seconds == FrameSync.Seconds.look else { return }
+            looks.value += 1
+            stage.missing = looks.value < 3 ? [3] : []
+        }
+        let sync = stage.makeSync()
+        sync.start()
+        await until { sync.moment == .rest && sync.at != nil }
+        XCTAssertEqual(looks.value, 3)
+        XCTAssertEqual(stage.log.filter { $0 == "state" }.count, 1)
+        sync.stop()
+    }
+
+    /// A broken picture, or a program that never draws: nobody is told of it for ever.
+    func testOneThatNeverGetsAPicture() async {
+        stage.hasNewPack = false
+        stage.missing = [4]
+        stage.singles = [4: .beingMade]
+        let sync = stage.makeSync()
+        await run(sync)
+        XCTAssertEqual(sync.moment, .done(0, waiting: 1))
+        stage.date += FrameSync.Seconds.making + 1
+        await run(sync)
+        XCTAssertEqual(sync.moment, .done(0, waiting: 0))
+        XCTAssertNotNil(sync.at)
+        sync.stop()
+    }
+
+    func testNotTooManyByThemselves() async {
+        stage.hasNewPack = false
+        stage.missing = Set((1...50).map { PicturePack.Name($0) })
+        stage.singles = Dictionary(uniqueKeysWithValues: (1...50).map { (PicturePack.Name($0), SyncPiece.Answer.came) })
+        let sync = stage.makeSync()
+        await run(sync)
+        XCTAssertEqual(stage.log.filter { $0.hasPrefix("one") }.count, FrameSync.Seconds.most)
+        XCTAssertEqual(sync.moment, .done(20, waiting: 30))
+        sync.stop()
+    }
+
+    func testNotForTooLong() async {
+        stage.hasNewPack = false
+        stage.missing = [1, 2, 3]
+        stage.singles = [1: .came, 2: .came, 3: .came]
+        stage.onOne = { [stage] in stage.date += FrameSync.Seconds.singles - 5 }
+        let sync = stage.makeSync()
+        await run(sync)
+        XCTAssertEqual(sync.moment, .done(2, waiting: 1))
+        sync.stop()
+    }
+
+    /// Somebody deletes one while it runs. That is no new picture.
+    func testOneThatIsGoneMeanwhile() async {
+        stage.missing = [1, 2]
+        stage.gone = [2]
+        let sync = stage.makeSync()
+        await run(sync)
+        XCTAssertEqual(sync.moment, .done(1, waiting: 0))
         sync.stop()
     }
 
@@ -94,7 +195,7 @@ final class FrameSyncTests: XCTestCase {
         stage.hasNewPack = false
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(nil))
+        XCTAssertEqual(sync.moment, .done(nil, waiting: 0))
         XCTAssertEqual(stage.said.last, "Synced")
         XCTAssertNotNil(sync.at)
         sync.stop()
@@ -138,7 +239,7 @@ final class FrameSyncTests: XCTestCase {
         await run(sync)
         XCTAssertTrue(wasBroken.value)
         XCTAssertEqual(stage.log, ["state", "lists", "pack", "again", "state", "lists", "pack", "sight", "tidy"])
-        XCTAssertEqual(sync.moment, .done(3))
+        XCTAssertEqual(sync.moment, .done(3, waiting: 0))
         XCTAssertEqual(stage.said, ["Syncing", SyncWords.broken, "3 new pictures"])
         sync.stop()
     }
@@ -148,17 +249,18 @@ final class FrameSyncTests: XCTestCase {
         stage.packTries = [PackInTheMaking(after: 7)]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .done(1))
+        XCTAssertEqual(sync.moment, .done(1, waiting: 0))
         XCTAssertEqual(stage.pauses, [7])
         sync.stop()
     }
 
     func testAPackThatTakesTooLong() async {
-        stage.missing = [1]
+        stage.missing = [1, 2]
+        stage.singles = [1: .beingMade, 2: .came]
         stage.packTries = Array(repeating: PackInTheMaking(after: 15), count: 9)
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .later)
+        XCTAssertEqual(sync.moment, .done(1, waiting: 1), "What it has already comes by itself")
         XCTAssertEqual(stage.pauses, [15, 15])
         XCTAssertNil(sync.at, "It is not up to date")
         sync.stop()
@@ -168,11 +270,29 @@ final class FrameSyncTests: XCTestCase {
         stage.listTries = [FrameError.pinNeeded]
         let sync = stage.makeSync()
         await run(sync)
-        XCTAssertEqual(sync.moment, .failed)
+        XCTAssertEqual(sync.moment, .failed(.pinNeeded))
         XCTAssertEqual(stage.told, [.pinNeeded])
         XCTAssertEqual(stage.log, ["state", "lists"])
         XCTAssertEqual(stage.isHeld, [true, false])
         sync.stop()
+    }
+
+    /// After a broken link it does not wait for something that will not come back by itself.
+    func testTheLinkComesBackAnotherWay() async {
+        let all: [(link: LinkState, problem: FrameError)] = [(.pinNeeded, .pinNeeded), (.networkRefused, .networkRefused),
+                                                             (.unknownName, .unknownName)]
+        for (link, problem) in all {
+            let stage = SyncStage()
+            stage.stateTries = [FrameError.noAnswer]
+            stage.onPause = { [stage] _ in stage.link = link }
+            let sync = stage.makeSync()
+            await run(sync)
+            XCTAssertEqual(sync.moment, .failed(problem))
+            XCTAssertEqual(stage.told, problem == .pinNeeded ? [.pinNeeded] : [])
+            XCTAssertEqual(stage.log, ["state"])
+            XCTAssertNotEqual(stage.said.last, SyncWords.line(.failed(nil), at: nil, now: stage.date), "It says why")
+            sync.stop()
+        }
     }
 
     /// Nobody holds a pulled list for ever.
@@ -194,7 +314,10 @@ final class FrameSyncTests: XCTestCase {
                         "Synced 59 minutes ago", "Synced 1 hour ago", "Synced 2 hours ago", "Synced 1 day ago", "Synced 2 days ago"])
         XCTAssertEqual(SyncWords.line(.getting(24), at: nil, now: now), "Getting 24 new pictures")
         XCTAssertEqual(SyncWords.line(.getting(1), at: nil, now: now), "Getting 1 new picture")
-        XCTAssertEqual(SyncWords.line(.done(0), at: nil, now: now), "Up to date")
+        func done(_ count: Int?, _ waiting: Int) -> String { SyncWords.line(.done(count, waiting: waiting), at: nil, now: now) }
+        XCTAssertEqual([done(0, 0), done(1, 0), done(2, 0), done(1, 1), done(0, 1), done(0, 3), done(nil, 0)],
+                       ["Up to date", "1 new picture", "2 new pictures", "1 new picture, 1 still being made",
+                        "1 picture is still being made", "3 pictures are still being made", "Synced"])
         XCTAssertFalse(SyncWords.line(.rest, at: nil, now: now).isEmpty)
     }
 
@@ -210,7 +333,7 @@ final class FrameSyncTests: XCTestCase {
                                                       (.small("a", t: 2), true)]
         for one in refs { _ = try await pictures.fetch(one.ref) }
         let asked = pictures.soft.asked
-        pictures.forgetMisses()
+        pictures.soft.askAgain()
         XCTAssertEqual(pictures.soft.asked, asked + 1)
 
         await pictures.keepOnly([], [:], can: [])
@@ -222,6 +345,8 @@ final class FrameSyncTests: XCTestCase {
             isThere = await pictures.isKept(one.ref)
             XCTAssertEqual(isThere, one.stays, "\(one.ref)")
         }
+        let kept = await pictures.areKept(refs.map { $0.ref })
+        XCTAssertEqual(kept, [.tile("a", t: 2), .small("a", t: 2)])
     }
 
     func testWhatThePackLacks() async throws {
@@ -229,6 +354,9 @@ final class FrameSyncTests: XCTestCase {
         let library = await PackLibrary.of(pieces), picture = Data([1])
         let bytes = MadePack.bytes([(key: "a", t: 1, data: picture), (key: "b", t: 1, data: picture), (key: "page", t: 9, data: picture)])
         let pack = try XCTUnwrap(PicturePack(bytes))
-        XCTAssertEqual(library.lacking(in: pack), [PicturePack.name(of: "b"), PicturePack.name(of: "c")])
+        let lacking = library.lacking(in: pack)
+        XCTAssertEqual(lacking, [PicturePack.name(of: "b"), PicturePack.name(of: "c")])
+        let found = await PackLibrary.pieces(lacking, of: pieces)
+        XCTAssertEqual(found.map { $0.piece.key }, ["c", "b"], "The newest first")
     }
 }

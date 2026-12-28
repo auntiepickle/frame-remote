@@ -1090,6 +1090,14 @@ class Pack(Case):
         fake(pendingThumbs=30)
         self.assertEqual(get(self.PATH, headers={"If-None-Match": etag}).status, 200)
 
+    def test_it_stays_as_it_was(self):
+        fake(pendingThumbs=30, packStays=True)
+        old = get(self.PATH)
+        fake(pendingThumbs=0)
+        self.assertEqual(get(self.PATH, headers={"If-None-Match": old.headers["ETag"]}).status, 304)
+        fake(packStays=False)
+        self.assertGreater(len(get(self.PATH).body), len(old.body))
+
     def test_with_more_of_them(self):
         few = records_of(get(self.PATH).body)
         fake(packMore=50)
