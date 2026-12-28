@@ -220,7 +220,7 @@ final class CollectionTests: XCTestCase {
         waitUntil("the preview is gone", 10) { !name.exists }
         pause(1)
         XCTAssertTrue(app.buttons["piece.hang"].isHittable, "The panel is still there")
-        XCTAssertTrue(self.title(app).hasPrefix("Moonlight"))
+        XCTAssertTrue(panel("Moonlight", app).exists, "Its title is there, and not \(titles(app))")
         take("preview-back", app)
 
         // A double tap opens it, and does not close it again. From there it can be hung as well.
@@ -230,7 +230,7 @@ final class CollectionTests: XCTestCase {
         hang.tap()
         waitUntil("it hangs, and the label is gone", 40) { !name.exists && self.wall(app).label.contains("Moonlight") }
         pause(1)
-        XCTAssertEqual(self.title(app), "", "Nothing is open")
+        XCTAssertFalse(hangs(app).exists || app.buttons["piece.hang"].exists, "Nothing is open")
         take("preview-hung", app)
     }
 
@@ -250,7 +250,7 @@ final class CollectionTests: XCTestCase {
         try frame.show("Moonlight")
         waitUntil("the preview is over", 40) { !name.exists }
         XCTAssertTrue(app.descendants(matching: .any)["piece.hangs"].firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(title(app).hasPrefix("Moonlight"), "The panel is still open")
+        XCTAssertTrue(panel("Moonlight", app).exists, "The panel is still open, and not \(titles(app))")
     }
 
     // MARK: Without the frame, and behind a dark screen
@@ -360,6 +360,22 @@ final class CollectionTests: XCTestCase {
         let titles = app.staticTexts.matching(identifier: "page.title").allElementsBoundByIndex
         return titles.last { $0.exists && $0.isHittable }?.label ?? ""
     }
+
+    /// The title of the panel of this piece. Below it may lie the page from which it was opened, with a title of its own.
+    @MainActor
+    private func panel(_ title: String, _ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'page.title' AND label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// For the message of a test that fails.
+    @MainActor
+    private func titles(_ app: XCUIApplication) -> [String] {
+        app.staticTexts.matching(identifier: "page.title").allElementsBoundByIndex.map { $0.label }
+    }
+
+    /// The line of the open panel that says that its piece hangs.
+    @MainActor
+    private func hangs(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["piece.hangs"].firstMatch }
 
     @MainActor
     private func tile(_ title: String, _ app: XCUIApplication) -> XCUIElement {
