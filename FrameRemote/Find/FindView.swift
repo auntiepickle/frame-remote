@@ -166,6 +166,7 @@ private struct FindSurface: View {
             Task { await work.take(model) }
         case .settings:
             if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        case .open, .again, .pin: break     // on the page after this
         }
     }
 

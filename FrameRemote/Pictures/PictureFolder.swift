@@ -48,6 +48,11 @@ actor PictureFolder {
         return data
     }
 
+    /// Without looking at it: it does not count as used.
+    func has(_ name: String, _ part: Part) -> Bool {
+        files(part)[PictureFolder.file(name)] != nil
+    }
+
     /// One that fails costs only another request later.
     func write(_ data: Data, _ name: String, _ part: Part) {
         let file = PictureFolder.file(name)

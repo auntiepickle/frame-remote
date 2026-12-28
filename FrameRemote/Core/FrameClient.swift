@@ -106,6 +106,66 @@ actor FrameClient: FrameAPI {
         return Picture(data: reply.data, pendingFor: wait, key: reply.key)
     }
 
+    /// The caller goes on by itself when it breaks off, so nothing is repeated here. Byte by byte from iOS, in parts to the caller: so
+    /// what has come before a break is kept.
+    nonisolated func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+        var query: [(String, String)] = []
+        if let id, from > 0 { query = [("v", id), ("from", String(from))] }
+        let request = await self.request(for: Call("/pictures.pack", query, kind: .heavy))
+        let bytes: URLSession.AsyncBytes, response: URLResponse
+        do {
+            (bytes, response) = try await session.bytes(for: request, delegate: NoRedirects())
+        } catch {
+            throw await problem(of: error)
+        }
+        // Also when somebody has enough.
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw FrameError.notAFrame }
+        let reply = Reply(http, Data())
+        var rest = bytes.makeAsyncIterator()
+        guard reply.status == 200, reply.type.hasPrefix("application/octet-stream"),
+              let name = http.value(forHTTPHeaderField: "X-EO2-Pack"),
+              let size = http.value(forHTTPHeaderField: "X-EO2-Pack-Size").flatMap({ Int($0) }), size > 0 else {
+            var words = Data()
+            while words.count < 4096, let byte = try? await rest.next() { words.append(byte) }
+            throw FrameClient.problem(status: reply.status, type: reply.type, data: words)
+        }
+        let start = http.value(forHTTPHeaderField: "X-EO2-Pack-From").flatMap { Int($0) } ?? 0
+        guard try await take(.head(id: name, from: start, size: size)) else { return }
+
+        var part = Data()
+        while true {
+            let next: UInt8?
+            do {
+                next = try await rest.next()
+            } catch {
+                if !part.isEmpty { _ = try? await take(.bytes(part)) }
+                throw await problem(of: error)
+            }
+            guard let byte = next else { break }
+            part.append(byte)
+            // A sixth of a second on a slow link: so the progress moves evenly.
+            if part.count >= 2048 {
+                guard try await take(.bytes(part)) else { return }
+                part = Data()
+            }
+        }
+        if !part.isEmpty { _ = try await take(.bytes(part)) }
+    }
+
+    /// What it means that there was no answer, or no more of it.
+    private nonisolated func problem(of error: any Error) async -> any Error {
+        if error is CancellationError { return error }
+        guard let error = error as? URLError else { return FrameError.noAnswer }
+        switch error.code {
+        case .cancelled: return CancellationError()
+        case .badServerResponse, .cannotParseResponse: return FrameError.notAFrame
+        case .notConnectedToInternet, .cannotFindHost:
+            return await isLocalNetworkRefused() ? FrameError.networkRefused : FrameError.noAnswer
+        default: return FrameError.noAnswer
+        }
+    }
+
     // MARK: Changes
     // Always POST or DELETE, also where the frame takes a GET: iOS repeats a GET by itself when it finds a kept connection dead.
 
@@ -273,7 +333,7 @@ actor FrameClient: FrameAPI {
         /// says that there is no clip.
         var isForAnybody: Bool {
             switch path {
-            case "/state", "/cover", "/collection.json": return true
+            case "/state", "/cover", "/collection.json", "/pictures.pack": return true
             case "/thumb": return !query.contains { $0.0 == "s" && $0.1 == "960" }
             default: return false
             }

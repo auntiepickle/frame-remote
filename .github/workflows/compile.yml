@@ -41,7 +41,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
           inputs.unit && '[{"part":"unit","machine":"macos-26-intel","arch":"x86_64"}]' ||
-          '[{"part":"unit","machine":"macos-26-intel","arch":"x86_64"},{"part":"motion"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"}]') }}
+          '[{"part":"unit","machine":"macos-26-intel","arch":"x86_64"},{"part":"motion"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests ReadyTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"sizes"}]') }}
     steps:
       - uses: actions/checkout@v5
         with:

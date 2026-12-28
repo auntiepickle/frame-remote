@@ -257,12 +257,13 @@ final class WallScreen {
         let all: [(ref: PictureRef, quality: Quality)] = [(.wall(key, stamp: "", width: nil), .sharp), (.page(key, t: t), .sharp),
                                                           (.tile(key, t: t), .tile), (.small(key, t: t), .small)]
         for one in all where pictures.pendingFor(one.ref) == nil {
-            if let image = pictures.held(one.ref) { return (image, one.quality) }
+            if let image = pictures.exact(one.ref) { return (image, one.quality) }
         }
         for one in all where pictures.pendingFor(one.ref) == nil {
             if let image = await pictures.kept(one.ref) { return (image, one.quality) }
         }
-        return nil
+        // In place of the small one, which the next is asked for in any case.
+        return pictures.softened(.small(key, t: t)).map { (image: $0, quality: Quality.small) }
     }
 
     /// A small one from the frame, which is there soon. nil also while the frame is still drawing it.

@@ -6,6 +6,8 @@ final class StubProtocol: URLProtocol {
     enum Reply {
         case answer(Int, String, [String: String], Data)
         case failure(URLError.Code)
+        /// Begins, and breaks off after these bytes.
+        case cut([String: String], Data)
         case silence
 
         static func json(_ status: Int, _ text: String, _ headers: [String: String] = [:]) -> Reply {
@@ -73,6 +75,15 @@ final class StubProtocol: URLProtocol {
             break
         case .failure(let code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
+        case .cut(let headers, let data):
+            guard let url = request.url,
+                  let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            // iOS drops what it has not handed on yet.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
+                self.client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }
         case .answer(let status, let type, let headers, let data):
             guard let url = request.url,
                   let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
@@ -134,6 +145,68 @@ final class FrameClientTests: XCTestCase {
             return nil
         } catch {
             return error as? FrameError
+        }
+    }
+
+    // MARK: The pack
+
+    /// What `take` was given.
+    private actor Taken {
+        private(set) var heads: [String] = []
+        private(set) var bytes = Data()
+        func take(_ part: PackPart) {
+            switch part {
+            case .head(let id, let from, let size): heads.append("\(id) \(from) \(size)")
+            case .bytes(let data): bytes.append(data)
+            }
+        }
+    }
+
+    private func headers(_ from: Int, _ size: Int) -> [String: String] {
+        ["Content-Type": "application/octet-stream", "X-EO2-Pack": "p1", "X-EO2-Pack-From": "\(from)", "X-EO2-Pack-Size": "\(size)"]
+    }
+
+    func testThePackComesInParts() async throws {
+        let all = Data((0..<5000).map { UInt8(truncatingIfNeeded: $0) }), taken = Taken()
+        let client = makeClient(.answer(200, "application/octet-stream", headers(0, 5000), all), pin: "1234")
+        try await client.pack(id: nil, from: 0) { part in
+            await taken.take(part)
+            return true
+        }
+        let heads = await taken.heads, bytes = await taken.bytes
+        XCTAssertEqual(heads, ["p1 0 5000"])
+        XCTAssertEqual(bytes, all)
+        XCTAssertNil(StubProtocol.seen.first?.headers["X-EO2-PIN"], "Anybody may have it, so the PIN does not travel")
+    }
+
+    func testABrokenPackLeavesWhatHasCome() async {
+        let taken = Taken(), some = Data(repeating: 1, count: 3000)
+        let client = makeClient(.cut(headers(700, 9000), some))
+        let error = await failure {
+            try await client.pack(id: "p1", from: 700) { part in
+                await taken.take(part)
+                return true
+            }
+        }
+        XCTAssertEqual(error, .noAnswer)
+        XCTAssertEqual(StubProtocol.seen.count, 1, "Whoever asked goes on, not the client")
+        XCTAssertTrue(StubProtocol.seen[0].url.hasSuffix("/pictures.pack?v=p1&from=700"))
+        let heads = await taken.heads, bytes = await taken.bytes
+        XCTAssertEqual(heads, ["p1 700 9000"])
+        XCTAssertEqual(bytes, some)
+    }
+
+    func testNoPack() async {
+        let expected: [(StubProtocol.Reply, FrameError)] = [
+            (.json(503, #"{"ok":false,"busy":true,"msg":"soon"}"#, ["Retry-After": "5"]), .busy),
+            (.plain(404, "not found"), .refused(status: 404, message: "not found")),
+            (.answer(200, "text/html", [:], Data("<p>Welcome</p>".utf8)), .notAFrame),
+            (.failure(.timedOut), .noAnswer)
+        ]
+        for (reply, error) in expected {
+            let client = makeClient(reply)
+            let found = await failure { try await client.pack(id: nil, from: 0) { _ in true } }
+            XCTAssertEqual(found, error)
         }
     }
 

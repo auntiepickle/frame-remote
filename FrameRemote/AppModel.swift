@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Network
 import Observation
@@ -13,6 +14,8 @@ final class AppModel {
 
     /// nil: the first start.
     private(set) var store: FrameStore?
+    /// The frame is new to this phone, and its pictures are on their way: they come before the wall.
+    private(set) var ready: GettingReady?
     /// What is open over the wall, the last one in front.
     private(set) var way: [Place] = []
     var sheet: Sheet?
@@ -35,6 +38,8 @@ final class AppModel {
 
     private enum Keys {
         static let hasStarted = "hasStarted"
+        /// The frame whose pictures were still on their way.
+        static let unready = "gettingReady"
     }
 
     init(defaults: UserDefaults = Places.defaults, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) }) {
@@ -56,7 +61,13 @@ final class AppModel {
         #if DEBUG
         apply(arguments)
         #endif
-        if store == nil, let record = book.current { open(record, pin: Keychain.pin(for: record.id)) }
+        if store == nil, let record = book.current {
+            open(record, pin: Keychain.pin(for: record.id))
+            // The app was closed while it waited, or iOS has cleared all that it knew: there would be only empty fields. Not when somebody
+            // did not want to wait.
+            let isCleared = store?.listsAt == nil && store?.state == nil
+            if defaults.string(forKey: Keys.unready) == record.id.uuidString || isCleared { getReady(nil) }
+        }
     }
 
     // MARK: Coming and going
@@ -148,6 +159,22 @@ final class AppModel {
         open(record, pin: pin ?? Keychain.pin(for: record.id))
     }
 
+    /// After a first connection, right after `use`. Not for a frame of which everything is on the phone. `picture`: what hangs on it.
+    func getReady(_ picture: CGImage?) {
+        guard let store, store.listsAt == nil || !PackFile.isThere(for: store.record.id) else { return }
+        defaults.set(store.record.id.uuidString, forKey: Keys.unready)
+        // The page asks for the state now and then, and leaves the link to the pictures.
+        store.pace = .screen
+        ready = GettingReady(ReadySource(store, pictures), picture: picture)
+    }
+
+    /// To the wall, whether all has come or somebody does not want to wait.
+    func goOn(after ready: GettingReady) {
+        guard self.ready === ready else { return }
+        self.ready = nil
+        defaults.removeObject(forKey: Keys.unready)
+    }
+
     func forget(_ id: UUID) {
         for item in outbox.items where item.frame == id { outbox.stop(item.id) }
         let isInUse = store?.record.id == id
@@ -157,11 +184,13 @@ final class AppModel {
         Kept(frame: id).removeAll()
         if isInUse, let next = book.current { open(next, pin: Keychain.pin(for: next.id)) }
         try? FileManager.default.removeItem(at: AppModel.pictures(of: id))
+        try? FileManager.default.removeItem(at: PackFile.place(of: id))
     }
 
     private func leave() {
         store?.stop()
         store = nil
+        ready = nil
         pictures.use(folder: AppModel.pictures(of: nil))
         pictures.api = nil
         pictures.can = nil
@@ -187,7 +216,7 @@ final class AppModel {
     }
 
     private func lendPictures(to store: FrameStore) {
-        pictures.use(folder: AppModel.pictures(of: store.record.id))
+        pictures.use(folder: AppModel.pictures(of: store.record.id), pack: PackFile.place(of: store.record.id))
         pictures.api = { [weak store] in
             guard let store else { throw FrameError.noAnswer }
             return try await store.api()
@@ -211,14 +240,17 @@ final class AppModel {
             Keychain.remove(for: frame.id)
             Kept(frame: frame.id).removeAll()
             try? FileManager.default.removeItem(at: pictures(of: frame.id))
+            try? FileManager.default.removeItem(at: PackFile.place(of: frame.id))
         }
         book.frames = []
         defaults.removeObject(forKey: Keys.hasStarted)
+        defaults.removeObject(forKey: Keys.unready)
     }
 
     private func apply(_ arguments: TestArguments) {
         if let host = arguments.host {
             use(FrameRecord(name: FrameRecord.unnamed, home: host, away: arguments.away), pin: nil)
+            if arguments.getsReady { getReady(nil) }
             if let pin = arguments.pin, let store { Task { try? await store.unlock(pin) } }
         }
         switch arguments.open {

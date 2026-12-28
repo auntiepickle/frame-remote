@@ -6,6 +6,7 @@
 
 It starts one server on a free port of this computer and puts it back to its first state before every test."""
 import gzip
+import hashlib
 import http.client
 import json
 import os
@@ -1012,6 +1013,99 @@ def recorded():
     yield "library-empty", get("/library.json").json
     yield "collection-empty", get("/collection.json").json
     fake(reset=True)
+
+
+def records_of(pack):
+    """{hash of the key: (time, picture)} of a pack, in its order."""
+    assert pack[:8] == b"EO2PACK1", pack[:20]
+    (count,), at, out = struct.unpack(">I", pack[8:12]), 12, {}
+    while at < len(pack):
+        name, (t, n) = pack[at:at + 8], struct.unpack(">IH", pack[at + 8:at + 14])
+        out[name] = (t, pack[at + 14:at + 14 + n])
+        at += 14 + n
+    assert len(out) == count and at == len(pack)
+    return out
+
+
+def hash_of(key):
+    return hashlib.sha1(key.encode("utf-8")).digest()[:8]
+
+
+class Pack(Case):
+    """/pictures.pack: all soft pictures in one answer."""
+    PATH = "/pictures.pack"
+
+    def setUp(self):
+        super().setUp()
+        fake(can=["pack"])
+
+    def test_every_piece_with_a_picture_is_in_it(self):
+        a = get(self.PATH, headers={})
+        self.assertEqual((a.status, a.headers["Content-Type"]), (200, "application/octet-stream"))
+        self.assertEqual((a.headers["X-EO2-Pack-From"], a.headers["X-EO2-Pack-Size"]), ("0", str(len(a.body))))
+        got = records_of(a.body)
+        self.assertEqual(next(iter(got)), hash_of(FIRST))
+        files = [p for album in get("/library.json").json["albums"] for p in album["files"]]
+        lacking = [p["key"] for p in files if hash_of(p["key"]) not in got]
+        self.assertGreater(len(got), 20)
+        self.assertLess(len(lacking), 4, lacking)
+        for p in files:
+            t, data = got.get(hash_of(p["key"]), (int(p["mtime"]), b"RIFF    WEBP"))
+            self.assertEqual((t, data[:4], data[8:12]), (int(p["mtime"]), b"RIFF", b"WEBP"))
+            self.assertLess(len(data), 2000)
+
+    def test_it_goes_on_where_it_was(self):
+        whole = get(self.PATH)
+        name = whole.headers["X-EO2-Pack"]
+        a = get("%s?v=%s&from=5000" % (self.PATH, name))
+        self.assertEqual((a.headers["X-EO2-Pack-From"], a.headers["X-EO2-Pack-Size"]), ("5000", str(len(whole.body))))
+        self.assertEqual(a.body, whole.body[5000:])
+        for query in ("v=other&from=5000", "v=%s&from=%d" % (name, len(whole.body)), "v=%s&from=-3" % name, "from=5000"):
+            a = get("%s?%s" % (self.PATH, query))
+            self.assertEqual((a.headers["X-EO2-Pack-From"], a.body), ("0", whole.body), query)
+
+    def test_its_name_changes_with_the_pictures(self):
+        before = get(self.PATH)
+        fake(pendingThumbs=30)
+        after = get(self.PATH)
+        self.assertEqual(len(records_of(after.body)), 0)
+        self.assertNotEqual(before.headers["X-EO2-Pack"], after.headers["X-EO2-Pack"])
+
+    def test_without_the_word_there_is_none(self):
+        fake(can=["large"])
+        self.assertEqual(get(self.PATH).status, 404)
+
+    def test_it_needs_no_pin(self):
+        fake(pin="1234")
+        self.assertEqual(get(self.PATH, headers={}).status, 200)
+
+    def test_not_built_yet(self):
+        fake(busy={"path": self.PATH, "times": 1})
+        a = get(self.PATH)
+        self.refused(a, 503)
+        self.assertEqual((a.json["busy"], a.headers["Retry-After"]), (True, "2"))
+        self.assertEqual(get(self.PATH).status, 200)
+
+    def test_it_is_cut_as_often_as_asked_for(self):
+        fake(packCut={"after": 3000, "times": 2})
+        for _ in range(2):
+            with self.assertRaises(http.client.IncompleteRead) as cut:
+                get(self.PATH)
+            self.assertEqual(len(cut.exception.partial), 3000)
+        self.assertEqual(get(self.PATH).status, 200)
+
+    def test_a_slow_one_holds_nobody_up(self):
+        fake(packSpeed=100)
+        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        c.request("GET", self.PATH)
+        r = c.getresponse()
+        self.assertEqual(r.read(8), b"EO2PACK1")
+        since = time.time()
+        self.assertEqual(get("/state").status, 200)
+        fake(packSpeed=0)
+        self.assertEqual(8 + len(r.read()), int(r.headers["X-EO2-Pack-Size"]))
+        self.assertLess(time.time() - since, 3)
+        c.close()
 
 
 def missing(wanted, documents, where):

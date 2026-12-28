@@ -64,6 +64,11 @@ if [[ "$what" == pictures ]]; then
   picture wall-white "${frame[@]}" -testOpen wall
   hang "Sudden Shower"
   picture find -testFind localhost:8081
+  # The wait for the pictures, in the middle: they come so slowly here that it stands still for half a minute.
+  pack_speed() { curl -fsS -m 10 -o /dev/null -d "{\"packSpeed\": $1}" http://localhost:8081/_test || echo "no slow pack"; }
+  pack_speed 300
+  picture ready "${frame[@]}" -testReady
+  pack_speed 0
   # Of the names that -testOpen takes those whose pages are there.
   places=(wall collection storage hanging games frame)
   for place in "${places[@]}"; do picture "$place" "${frame[@]}" -testOpen "$place"; done
@@ -72,6 +77,9 @@ if [[ "$what" == pictures ]]; then
   xcrun simctl ui "$udid" increase_contrast disabled
   xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large
   for place in "${places[@]}"; do picture "$place-largest" "${frame[@]}" -testOpen "$place"; done
+  pack_speed 300
+  picture ready-largest "${frame[@]}" -testReady
+  pack_speed 0
   xcrun simctl ui "$udid" content_size large
   exit 0
 fi

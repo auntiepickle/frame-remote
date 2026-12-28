@@ -37,6 +37,28 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(model.store)
     }
 
+    /// The wait before the wall comes after a first connection only, and once more when the app was closed during it.
+    func testTheWaitForThePictures() throws {
+        let model = try makeModel()
+        let hall = FrameRecord(name: "Hall", home: FrameAddress(host: "192.0.2.1"))
+        model.use(hall, pin: nil)
+        XCTAssertNil(model.ready, "A frame that is known, or a test, does not wait")
+        model.getReady(nil)
+        let ready = try XCTUnwrap(model.ready)
+        XCTAssertNotNil(try makeModel().ready)
+        model.use(FrameRecord(name: "Kitchen", home: FrameAddress(host: "192.0.2.2")), pin: nil)
+        XCTAssertNil(model.ready)
+        model.goOn(after: ready)
+        model.use(hall, pin: nil)
+        model.getReady(nil)
+        model.goOn(after: ready)
+        XCTAssertNotNil(model.ready, "That was the last one")
+        try model.goOn(after: XCTUnwrap(model.ready))
+        XCTAssertNil(model.ready)
+        for frame in model.others { model.forget(frame.id) }
+        model.forget(hall.id)
+    }
+
     func testToTheWall() throws {
         let model = try makeModel()
         model.go(to: .collection)

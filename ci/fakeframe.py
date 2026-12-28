@@ -31,6 +31,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
                          large       /thumb?f=webp&s=960 for a piece of type "image": 540 x 960, "pending" with the thumbnail the first time;
                                      for the others the thumbnail. With the PIN when one is set. Without it s=960 is not known and the usual 169 x 300 comes
                          coverrow    /cover?shape=row&k0=..k2=: up to three uprights side by side; without it the four keys are missing: 400
+                         pack        /pictures.pack?v=&from=: a soft picture (64 px) of every piece in one answer; without it 404. A piece that
+                                     is still being drawn and one that was uploaded are not in it
                          anyhost     numbers of private networks as Host
                          screen      /control?action=screen&on=1|0; without it on= is not read and the screen turns over
                          showfor     /show?seconds= (10 to 86400), for this one showing; without it not read
@@ -38,6 +40,9 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
                                      refused. Without it such a file is kept as if it were whole, and a repeat makes a second one, "-2"
     --pending-thumbs 5 {"pendingThumbs": 5}    every thumbnail is "being drawn" that many seconds from its first request (true: until
                                                false); without it that is so for one piece, the first 4 s
+    --pack-speed 500   {"packSpeed": 500}      /pictures.pack gives that many bytes a second (0: all at once), also while one is on its way
+    --pack-cut 3000    {"packCut": 3000}       the next answer of /pictures.pack ends after that many bytes, the connection with it; or
+                                               {"after": 3000, "times": 2}. "Not built yet" is busy: {"path": "/pictures.pack", "times": 1}
     --max-upload-mb 1  {"maxUploadMB": 1}      an upload larger than that is refused with 413 (200)
     --build 30         {"build": 30}           a piece takes that many seconds to get ready (null: its own time)
     --fail-show TEXT   {"failShow": "TEXT"}    the next piece asked for by name fails with that text
@@ -338,8 +343,8 @@ CHANGING_GETS = ("/control", "/show", "/pixel/clear")
 PROTECTED_GETS = ("/file", "/screen.png", "/preview.png", "/preview.gif", "/clip.webp", "/filter/preview.webp", "/library.json",
                   "/log.json", "/when", "/occasions", "/wall.json", "/arcade/cartridges", "/arcade/play", "/settings.json", "/config",
                   "/setup/profile.json")
-HEAVY_GETS = ("/thumb", "/cover", "/preview.png", "/preview.gif", "/clip.json", "/clip.webp", "/screen.png", "/filter/preview.webp",
-              "/scene.gif", "/pixel/swatch.png", "/pixel/text.png", "/notes/preview.webp", "/collection.json", "/library.json",
+HEAVY_GETS = ("/thumb", "/pictures.pack", "/cover", "/preview.png", "/preview.gif", "/clip.json", "/clip.webp", "/screen.png",
+              "/filter/preview.webp", "/scene.gif", "/pixel/swatch.png", "/pixel/text.png", "/notes/preview.webp", "/collection.json", "/library.json",
               "/scenes.json", "/arcade/cartridges", "/packs/preview", "/sources/preview", "/moments/still.jpg", "/admin/wipe")
 STARTING_OK = ("/state", "/health", "/", "/index.html", "/log.json", "/login", "/logout", "/config", "/settings.json", "/welcome.json")
 CSRF_MSG = ("this request needs the header X-Requested-With: eo2 (or X-EO2-PIN): it keeps other web pages on your network from driving "
@@ -566,10 +571,11 @@ def window_text(a, b):
 # ---- the frame ---------------------------------------------------------------------------------------------------------------------
 
 CONDITIONS = {"pin": None, "delay": [0.0, 0.0], "loss": 0.0, "silent": None, "lose": None, "gone": 0.0, "busy": None, "starting": 0.0,
-              "unknownName": False, "can": None, "pendingThumbs": 0.0, "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
+              "unknownName": False, "can": None, "pendingThumbs": 0.0, "packSpeed": 0.0, "packCut": None,
+              "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
               "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False, "paintings": False,
               "groups": "today", "seed": 1}
-CAN = ("sharp", "anyhost", "screen", "showfor", "uploadonce", "large", "coverrow")
+CAN = ("sharp", "anyhost", "screen", "showfor", "uploadonce", "large", "coverrow", "pack")
 FOREVER = 1e9
 
 
@@ -580,8 +586,12 @@ def condition(k, v):
             v = [float(v[0]), float(v[1])] if isinstance(v, (list, tuple)) else [float(v or 0)] * 2
         elif k in ("gone", "starting", "pendingThumbs"):
             v = FOREVER if v is True else float(v or 0)
-        elif k == "loss":
+        elif k in ("loss", "packSpeed"):
             v = float(v or 0)
+        elif k == "packCut":
+            v = v if isinstance(v, dict) else {"after": int(v or 0)}
+            v = {"after": int(v["after"]), "times": int(v.get("times", 1))}
+            v = v if v["after"] > 0 and v["times"] > 0 else None
         elif k in ("silent", "lose", "busy"):
             if isinstance(v, str):              # (the command line: "2" or "/show=2")
                 path, _, times = v.rpartition("=")
@@ -1902,6 +1912,39 @@ def _thumb(h, f, q):
     h.picture(data, '"%d-%d"' % (p["mtime"], len(data)), "max-age=31536000, immutable" if q.get("t") else "max-age=3600")
 
 
+def pack_order(f):
+    """The pieces of the soft pictures' pack: what hangs, the covers of each gallery, the games, the rest."""
+    hangs = [f.pieces[f.current]] if f.current in f.pieces else []
+    covers = [p for name in list(f.all_defs()) + f.folders_shown() for p in f.gallery_pieces(name)[:4]]
+    games = [p for p in f.pieces.values() if p.get("games")]
+    seen = set()
+    return [p for p in hangs + f.wall_pieces()[0] + covers + games + list(f.pieces.values()) if not (p["key"] in seen or seen.add(p["key"]))]
+
+
+def pack_of(f):
+    """The whole pack: "EO2PACK1", the number of records, and of each piece the hash of its key, its time and its picture."""
+    records, hashes = [], set()
+    for p in pack_order(f):
+        name = hashlib.sha1(p["key"].encode("utf-8")).digest()[:8]
+        data = read_picture(p["pic"] + "-xs.webp") if p["pic"] and p["data"] is None else None
+        if data is None or name in hashes or (p["slowThumb"] or f.fake["pendingThumbs"]) and (
+                p["key"] not in f.pending or being_drawn(f, p["key"])):
+            continue
+        hashes.add(name)
+        records.append(name + struct.pack(">IH", int(p["mtime"]), len(data)) + data)
+    return b"EO2PACK1" + struct.pack(">I", len(records)) + b"".join(records)
+
+
+@route(GET, "/pictures.pack")
+def _pack(h, f, q):
+    if "pack" not in (f.fake["can"] or []):
+        return h.send(404, "text/plain", "not found")
+    data = pack_of(f)
+    name, start = hashlib.sha1(data).hexdigest()[:16], q.get("from") or ""
+    start = int(start) if q.get("v") == name and start.isdigit() and int(start) < len(data) else 0
+    h.trickle(data[start:], {"X-EO2-Pack": name, "X-EO2-Pack-From": str(start), "X-EO2-Pack-Size": str(len(data))})
+
+
 def file_of(p):
     """(bytes, content type) of a piece's file: made up for a scene and a page, the largest there is for a sample picture."""
     ext = os.path.splitext(p["name"])[1].lower()
@@ -2605,6 +2648,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def trickle(self, body, extra):
+        """The head of an answer; its body goes out when the lock is free again, or everybody would wait for a slow one."""
+        self.status = 200
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in extra.items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.rest = body
+
+    def send_rest(self, f):
+        """What `trickle` left, as fast as "packSpeed" is at each moment, and no further than "packCut" lets it."""
+        body, self.rest = self.rest, None
+        with f.lock:
+            cut = f.fake["packCut"]
+            if cut:
+                body = body[:cut["after"]]
+                f.fake["packCut"] = dict(cut, times=cut["times"] - 1) if cut["times"] > 1 else None
+        while body:
+            speed = f.fake["packSpeed"]
+            n = max(1, int(speed / 10)) if speed else len(body)
+            self.wfile.write(body[:n])
+            body = body[n:]
+            if speed and body:
+                time.sleep(0.1)
+        if cut:
+            self.wfile.flush()
+            self.hang_up()
+
     def json(self, o, status=200, cache=None, extra=None):
         self.send(status, "application/json", json.dumps(o), cache, extra)
 
@@ -2766,7 +2841,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         path, q = u.path, dict(urllib.parse.parse_qsl(u.query, keep_blank_values=True))
         self.route_path, self.body_bytes, self.status, self.drop_answer = path, None, None, False
-        self.cut = False
+        self.cut, self.rest = False, None
         self.changed, self.repeated = None, False
         f = FRAME
         if path in ("/_test", "/_test/log"):
@@ -2817,6 +2892,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.drop_answer = False
                 self.json(dict({"ok": False, "msg": e.msg}, **e.more), e.status)
             entry["status"] = self.status
+        if self.rest is not None:
+            self.send_rest(f)
         if body_error is not None and body_error.status == 413 and self.status == 413:
             self.wfile.flush()
             self.drain()
@@ -2887,11 +2964,11 @@ def main():
     ap.add_argument("--port", type=int, default=8080, help="0: a free one; it is printed")
     ap.add_argument("--pin")
     ap.add_argument("--delay", type=number_or_range, metavar="S[-S]")
-    for k in ("loss", "gone", "starting", "pending-thumbs", "build", "interval"):
+    for k in ("loss", "gone", "starting", "pending-thumbs", "build", "interval", "pack-speed"):
         ap.add_argument("--" + k, type=float)
     for k in ("silent", "lose", "busy"):
         ap.add_argument("--" + k, metavar="[/PATH=]N")
-    for k in ("seed", "max-upload-mb"):
+    for k in ("seed", "max-upload-mb", "pack-cut"):
         ap.add_argument("--" + k, type=int)
     for k in ("fail-show", "note", "update", "can"):
         ap.add_argument("--" + k)

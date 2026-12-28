@@ -45,6 +45,23 @@ extension XCTestCase {
     }
 }
 
+/// The pieces of the pretend frame that have no picture of their own when an app looks at it for the first time: one is torn, the other
+/// one the frame draws only when it is asked for.
+private let withoutPicture = ["torn-page.png", "weather_board"]
+
+extension XCTestCase {
+    /// With "-testEmpty" the app counts the fields of its lists that had no picture in their first moment.
+    @MainActor
+    func expectNoEmptyTile(_ app: XCUIApplication, _ place: String, file: StaticString = #filePath, line: UInt = #line) {
+        let mark = app.descendants(matching: .any)["test.empty"].firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 10), "It is counted", file: file, line: line)
+        let keys = mark.label.replacingOccurrences(of: "empty:", with: "").components(separatedBy: "|")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { key in !key.isEmpty && !withoutPicture.contains { key.contains($0) } }
+        XCTAssertEqual(keys, [], place, file: file, line: line)
+    }
+}
+
 /// One of the two that ios/ci/pretend.sh starts. Over a plain socket: whether a test may use http is up to Xcode's own runner.
 struct PretendFrame {
     let port: UInt16

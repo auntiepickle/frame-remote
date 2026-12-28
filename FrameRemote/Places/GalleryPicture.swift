@@ -22,6 +22,8 @@ struct GalleryPicture: View {
     /// The last two. The one below is covered, and keeps the field from shining through while the other fades in.
     @State private var layers: [Layer] = []
     @State private var count = 0
+    /// Which piece the layers show.
+    @State private var shown: PieceKey?
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var isReduced
 
@@ -53,17 +55,27 @@ struct GalleryPicture: View {
             .clipped()
             .accessibilityHidden(true)
             .accessibilityIgnoresInvertColors()
+            #if DEBUG
+            .onAppear {
+                if let first = refs.first, layers.isEmpty, atHand == nil { EmptyTiles.shared.saw(first) }
+            }
+            #endif
             .task(id: wish) { await load(wish) }
             // iOS keeps the views of a long list. Their pictures stay in the store's memory, which has a limit, or in the phone's folder.
             .onDisappear { layers = [] }
     }
 
-    /// The best one in memory.
+    /// The best one in memory. The soft one of the pack counts as the first of `refs`.
     private var atHand: (index: Int, image: UIImage)? {
+        let pictures = model.pictures
+        let isThere = refs.first.flatMap { pictures.softened($0) }
         for index in refs.indices.reversed() {
-            if let image = model.pictures.held(refs[index]) { return (index: index, image: image) }
+            guard let image = pictures.exact(refs[index]) else { continue }
+            // A card that says "being drawn" is no better than a soft picture.
+            if isThere != nil, pictures.pendingFor(refs[index]) != nil { continue }
+            return (index: index, image: image)
         }
-        return nil
+        return isThere.map { (index: 0, image: $0) }
     }
 
     private func load(_ wish: Wish) async {
@@ -73,40 +85,51 @@ struct GalleryPicture: View {
             return
         }
         var best = -1
+        let isSame = !layers.isEmpty && shown == refs[0].piece
+        shown = refs[0].piece
         if let held = atHand {
-            show(held.image, isFaded: false)
             best = held.index
-        } else {
-            for index in refs.indices.reversed() {
-                guard let image = await pictures.kept(refs[index]) else { continue }
-                if Task.isCancelled { return }
-                show(image)
-                best = index
-                break
-            }
+            // What is shown of this piece already is no softer than the soft one.
+            if !isSame || held.index > 0 { show(held.image, isFaded: false) }
+        }
+        // The phone may have a sharper one in its folder. It is there within a moment, and takes the place unseen.
+        for index in refs.indices.reversed() where index > best || best == 0 && pictures.exact(refs[index]) == nil {
+            guard let image = await pictures.kept(refs[index]) else { continue }
+            if Task.isCancelled { return }
+            if pictures.pendingFor(refs[index]) != nil, best >= 0 { continue }
+            show(image, isFaded: false)
+            best = index
+            break
         }
         guard wish.canAsk else { return }
+        let isSoft = pictures.softened(refs[0]) != nil
         // The one that is here may be out of date, or stand for one that is still being drawn: the store knows, and answers at once if not.
-        for index in refs.indices where index >= best {
+        // The small one is passed over where there is a soft one: the tile comes as soon.
+        for index in refs.indices where index >= best && !(isSoft && index == 0 && refs.count > 1) {
             // The sharp one is seven times as heavy: only for those at which the list stands still.
             if case .page = refs[index], index > best, (try? await Task.sleep(for: .milliseconds(600))) == nil { return }
             let image = try? await pictures.load(refs[index], isUrgent: true)
             if Task.isCancelled { return }
             guard let image else { continue }
-            show(image)
             best = index
+            if !isSoft || pictures.pendingFor(refs[index]) == nil { show(image) }
         }
         for _ in 0..<8 {
             guard best >= 0, let wait = pictures.pendingFor(refs[best]) else { return }
             guard (try? await Task.sleep(for: .seconds(max(1, wait)))) != nil else { return }
             let image = try? await pictures.load(refs[best], isUrgent: true)
             if Task.isCancelled { return }
-            if let image { show(image) }
+            if let image, !isSoft || pictures.pendingFor(refs[best]) == nil { show(image) }
         }
     }
 
     private func show(_ image: UIImage, isFaded: Bool = true) {
         guard layers.last?.image !== image else { return }
+        if isFaded, layers.isEmpty, let soft = refs.first.flatMap({ model.pictures.softened($0) }) {
+            // It came while this one was on its way, and is on the screen.
+            count += 1
+            layers = [Layer(id: count, image: soft)]
+        }
         count += 1
         let new = Array(layers.suffix(1)) + [Layer(id: count, image: image)]
         if isFaded { withAnimation(Motion.words(isReduced)) { layers = new } } else { layers = new }

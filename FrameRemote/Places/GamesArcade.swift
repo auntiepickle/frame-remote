@@ -16,6 +16,22 @@ final class GamesArcade {
     /// An id that the list does not have, and for which it has been read again.
     @ObservationIgnored private var strange: String?
 
+    private static var all: [UUID: GamesArcade] = [:]
+
+    /// One for each frame: what has been read once is there when the page opens, and is read again behind it.
+    static func of(_ store: FrameStore) -> GamesArcade {
+        let id = store.record.id
+        if let known = all[id] { return known }
+        let new = GamesArcade()
+        all[id] = new
+        return new
+    }
+
+    /// The page opens. What became of a pick from before is no longer worth a word.
+    func opens(_ store: FrameStore) {
+        if !moment(store).isPicking { picked = nil }
+    }
+
     func moment(_ store: FrameStore) -> GamesNow {
         GamesNow(link: store.link, isOff: store.isScreenOff, current: store.state?.media?.current, stateAt: store.stateAt,
                  going: store.going, arcade: now, arcadeAt: heardAt, picked: picked)

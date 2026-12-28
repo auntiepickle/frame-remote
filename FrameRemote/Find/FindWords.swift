@@ -3,7 +3,11 @@ import Foundation
 
 /// What one step on the way to a frame says, and what can be pressed there.
 struct FindPage: Equatable {
-    enum Act: Equatable { case look, type, yes, settings }
+    enum Act: Equatable {
+        case look, type, yes, settings
+        /// While the pictures come.
+        case open, again, pin
+    }
 
     struct Key: Equatable {
         var title: String
@@ -19,6 +23,8 @@ struct FindPage: Equatable {
     /// The one main button, and the quiet one below it. One of them is always there.
     var main: Key? = nil
     var second: Key? = nil
+    /// Below the words stands how much has come.
+    var hasBar = false
 
     /// What the words need in ordinary letters, computed and rather too much than too little.
     func height(in width: CGFloat) -> CGFloat {
@@ -29,6 +35,7 @@ struct FindPage: Equatable {
         if !points.isEmpty { height += 7 }
         for point in points { height += lines(point, 8.6, width - 20) * 22 + 10 }
         if !text.isEmpty { height += 6 + lines(text, 8.6, width - (isWaiting ? 30 : 0)) * 22 }
+        if hasBar { height += 24 }
         return height
     }
 }

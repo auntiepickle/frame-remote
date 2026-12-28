@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// What the window shows: the way to a frame, or the frame's wall.
+/// What the window shows: the way to a frame, the wait for its pictures, or the frame's wall.
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
         Group {
-            if let store = model.store {
+            if let store = model.store, let ready = model.ready {
+                ReadyView(store: store, ready: ready).id(store.record.id)
+            } else if let store = model.store {
                 // Another frame is another wall: nothing of the last one stays on the screen.
-                WallView(store: store).id(store.record.id)
+                WallView(store: store).fillsQuietly(store).id(store.record.id)
             } else {
                 FindView()
             }
@@ -21,6 +23,9 @@ struct RootView: View {
             case .sending, .note: EmptyView()       // not opened by anything yet
             }
         }
+        #if DEBUG
+        .tellsOfEmptyTiles()
+        #endif
         .foregroundStyle(Colors.ink)
         // White symbols in menus and in the column too. The accent is given by name to the few things that have it.
         .tint(Colors.ink)

@@ -4,11 +4,11 @@ import SwiftUI
 struct GamesPage: View {
     let store: FrameStore
     let room: PlaceRoom
-    @State private var arcade = GamesArcade()
     @State private var reading = GalleryReading()
     @Environment(\.dynamicTypeSize) private var letters
 
     private static let empty = "No games on this frame."
+    private var arcade: GamesArcade { .of(store) }
 
     /// When the cartridges are read.
     private struct Wish: Equatable {
@@ -47,6 +47,7 @@ struct GamesPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentMargins(.bottom, room.foot, for: .scrollContent)
+        .onAppear { arcade.opens(store) }
         .refreshable { [arcade, store] in await arcade.refresh(store) }
         .readsLists(store, $reading, isPulled: false)
         .task(id: Wish(isFresh: isFresh, hasCabinet: hasCabinet, tries: arcade.tries)) {

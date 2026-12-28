@@ -12,7 +12,10 @@ struct Frames: @unchecked Sendable {
 /// functions see to by themselves: they are async and belong to no actor.
 enum PictureReader {
     /// Upright, and no larger than `longest` dots on the longer side; a smaller one stays as it is. nil: this is no picture.
-    static func still(_ data: Data, longest: Int) async -> CGImage? {
+    static func still(_ data: Data, longest: Int) async -> CGImage? { picture(data, longest: longest) }
+
+    /// The same at once, where the caller is: for the smallest ones, and for whoever is off the main thread already.
+    static func picture(_ data: Data, longest: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         // Never the picture in full first: a small file may hold a very large one.
         let options: [CFString: Any] = [

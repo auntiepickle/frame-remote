@@ -22,18 +22,23 @@ final class PictureQueue {
     }
 
     private var waiting: [Waiting] = []
-    private var running: Set<String> = []
+    /// Those under way, and whether somebody waits for each.
+    private var running: [String: Bool] = [:]
     private var lastID = 0
 
     var waitingCount: Int { waiting.count }
     var runningCount: Int { running.count }
+    /// Nothing is under way or waits that somebody wants to see.
+    var isCalm: Bool { !waiting.contains { $0.isUrgent } && !running.values.contains(true) }
+    /// Called when somebody wants to see something: whoever uses the link quietly makes way.
+    var onUrgent: (() -> Void)?
 
     /// Does the work when its turn has come. The same name never runs twice at once: the second one waits, and finds in memory what the
     /// first one brought. A lower `order` goes first.
     func run<T>(_ name: String, isUrgent: Bool, order: Int, _ work: @MainActor () async throws -> T) async throws -> T {
         try await turn(name, isUrgent, order)
         defer {
-            running.remove(name)
+            running[name] = nil
             goOn()
         }
         try Task.checkCancellation()
@@ -48,6 +53,7 @@ final class PictureQueue {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (turn: CheckedContinuation<Void, any Error>) in
                 waiting.append(Waiting(id: id, name: name, isUrgent: isUrgent, order: order, turn: turn))
+                if isUrgent { onUrgent?() }
                 goOn()
             }
         } onCancel: {
@@ -57,10 +63,10 @@ final class PictureQueue {
 
     private func goOn() {
         while running.count < PictureQueue.width {
-            let free = waiting.filter { !running.contains($0.name) }
+            let free = waiting.filter { running[$0.name] == nil }
             guard let next = free.min(by: { $0.goes(before: $1) }) else { return }
             waiting.removeAll { $0.id == next.id }
-            running.insert(next.name)
+            running[next.name] = next.isUrgent
             next.turn.resume()
         }
     }

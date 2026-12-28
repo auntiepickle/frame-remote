@@ -245,6 +245,7 @@ final class FindWorkTests: XCTestCase {
         XCTAssertEqual(model.store?.state?.media?.current?.title, "The lake", "The wall begins with what is known")
         let kept = await model.pictures.kept(.tile("a", t: 7))
         XCTAssertNotNil(kept, "And with the picture that was seen here")
+        XCTAssertNotNil(model.ready?.picture, "First the other pictures come")
         model.forget(record.id)
     }
 }

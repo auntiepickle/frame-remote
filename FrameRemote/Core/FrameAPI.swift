@@ -25,6 +25,13 @@ struct Picture: Sendable {
     var key: PieceKey? = nil
 }
 
+/// The answer to `pack`, piece by piece.
+enum PackPart: Sendable {
+    /// The name of this pack, at which byte the answer begins, and how many the whole pack has.
+    case head(id: String, from: Int, size: Int)
+    case bytes(Data)
+}
+
 /// What the app asks of a frame. Every function throws a FrameError, or a CancellationError when its task was cancelled.
 protocol FrameAPI: Sendable {
     func state() async throws -> FrameState
@@ -38,6 +45,9 @@ protocol FrameAPI: Sendable {
     func arcadeNow() async throws -> ArcadeNow
     func clip(of key: PieceKey, onWall: Bool) async throws -> ClipAnswer
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture
+    /// The soft pictures of all pieces, only from a frame whose `app.can` has "pack". `id` and `from`: the rest of one that broke off.
+    /// `take` gets what comes, as it comes, and says whether it wants more. One try: whoever calls goes on where it was.
+    func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws
 
     /// `once` names the tap, not the request: "Try again" sends the same one, and the frame then acts only once.
     func control(_ action: ControlAction, once: String) async throws -> Answer
@@ -59,4 +69,11 @@ protocol FrameAPI: Sendable {
     func putUp(note: String, style: String, effect: String, seconds: Int) async throws -> Answer
     func takeNoteDown() async throws -> Answer
     func dismissMusic() async throws
+}
+
+extension FrameAPI {
+    /// What an older frame says.
+    func pack(id: String?, from: Int, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
+        throw FrameError.refused(status: 404, message: "")
+    }
 }

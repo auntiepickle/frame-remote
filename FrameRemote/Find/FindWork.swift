@@ -171,6 +171,7 @@ final class FindWork {
         for file in files { await folder.write(file.data, file.name, file.part) }
         if let state, state.app?.starting != true { Kept(frame: record.id).write(state.forKeeping, etag: nil, "state") }
         model.use(record, pin: nil)
+        model.getReady(picture)
         if known.isEmpty { model.hasToLearn = true }
         if frame.hasPIN, Keychain.pin(for: record.id) == nil { model.sheet = .pin }
     }

@@ -31,6 +31,14 @@ enum PictureRef: Hashable, Sendable {
         }
     }
 
+    /// The one piece that it shows as it is, if it does.
+    var piece: PieceKey? {
+        switch self {
+        case .small(let key, _), .tile(let key, _), .page(let key, _): return key
+        case .cover, .wall, .filter, .note: return nil
+        }
+    }
+
     /// The frame's times are whole seconds, but JSON has no whole numbers. nil: none, or no time at all.
     static func stamp(_ time: Double?) -> Int? {
         time.flatMap { Int(exactly: $0.rounded(.down)) }

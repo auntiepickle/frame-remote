@@ -21,7 +21,13 @@ final class PictureStore {
     var piece: ((PieceKey) -> Piece?)?
 
     let queue = PictureQueue()
+    /// One of every piece, for the time until a sharper one is there.
+    let soft = SoftPictures()
+    /// How many bytes of pictures the frame has sent.
+    private(set) var received = 0
     private var folder: PictureFolder
+    private var packs: PackFile?
+    private var reading: Task<Void, Never>?
     private var memory = PictureMemory(limit: 64_000_000)
     private var pending: [String: Pending] = [:]
     private var clips: [(name: String, frames: Frames)] = []
@@ -63,30 +69,47 @@ final class PictureStore {
     }
 
     /// Another frame, whose pieces may have the same keys.
-    func use(folder: URL) {
+    /// `pack`: where the soft pictures of this one lie. They are read at once.
+    func use(folder: URL, pack: URL? = nil) {
         self.folder = PictureFolder(folder)
         turn += 1
         inSight = nil
         forgetAll()
+        reading?.cancel()
+        reading = nil
+        soft.forget()
+        packs = pack.map { PackFile($0) }
+        if packs != nil { reading = Task { [weak self] in await self?.readPack() } }
     }
 
     // MARK: Pictures
 
-    /// From memory, at once; also one that is out of date, or stands for another that is being drawn.
+    /// From memory, at once; also one that is out of date, or stands for another that is being drawn; and of a piece at least its soft
+    /// one, if there is nothing better. That one also when the piece has changed since.
     func held(_ ref: PictureRef) -> UIImage? {
+        memory.image(ref.name) ?? softened(ref) ?? pending[ref.name]?.image
+    }
+
+    /// The same without the soft one: this very picture, or what the frame has sent in its place.
+    func exact(_ ref: PictureRef) -> UIImage? {
         memory.image(ref.name) ?? pending[ref.name]?.image
+    }
+
+    /// The soft one of the piece that `ref` shows, if it shows one piece as it is.
+    func softened(_ ref: PictureRef) -> UIImage? {
+        ref.piece.flatMap { soft.image(of: $0) }
     }
 
     /// From memory or from the phone's folder, without asking the frame. For the wall: as it looked when this piece hung last.
     func kept(_ ref: PictureRef) async -> UIImage? {
-        if let image = held(ref) { return image }
+        if let image = exact(ref) { return image }
         let part: PictureFolder.Part
         if case .wall = ref { part = .walls } else if ref.isForGood { part = .pictures } else { return nil }
         let started = turn
         guard let data = await folder.read(ref.name, part),
               let image = await PictureReader.still(data, longest: PictureStore.longest), started == turn else { return nil }
         // A newer one may have come meanwhile.
-        if let newer = held(ref) { return newer }
+        if let newer = exact(ref) { return newer }
         let made = UIImage(cgImage: image)
         memory.put(made, ref.name)
         return made
@@ -134,6 +157,85 @@ final class PictureStore {
         Task { await folder.write(picture.data, name, .walls) }
     }
 
+    // MARK: For later
+
+    /// It lies in the phone's folder.
+    func isKept(_ ref: PictureRef) async -> Bool {
+        await folder.has(ref.name, .pictures)
+    }
+
+    /// Into the phone's folder, and not into memory: for when somebody will want to see it. After everything that somebody waits for.
+    /// False: the frame is still drawing it.
+    func fetch(_ ref: PictureRef) async throws -> Bool {
+        let started = turn, folder = self.folder
+        let (path, query) = try request(for: ref)
+        return try await queue.run(ref.name, isUrgent: false, order: 9) {
+            guard started == turn else { throw CancellationError() }
+            if await folder.has(ref.name, .pictures) { return true }
+            let picture = try await ask(path, query)
+            guard started == turn else { throw CancellationError() }
+            guard picture.pendingFor == nil else { return false }
+            await folder.write(picture.data, ref.name, .pictures)
+            return true
+        }
+    }
+
+    // MARK: The pack
+
+    /// Whether the frame has to be asked for the soft pictures of this library.
+    func needsPack(for library: PackLibrary) async -> Bool {
+        await reading?.value
+        guard let packs else { return false }
+        return await packs.isOld(for: library, soft.pack)
+    }
+
+    /// One try, which goes on where the last one broke off; so does the next one when this throws. `tell`: how many bytes are there, and
+    /// how many it will be.
+    func loadPack(for library: PackLibrary, _ tell: @escaping @MainActor @Sendable (Int, Int) -> Void) async throws {
+        await reading?.value
+        guard let packs, let api else { throw FrameError.noAnswer }
+        let started = turn
+        let frame = try await api()
+        let begun = await packs.open(), mine = begun.turn
+        do {
+            let isNew = Mark()
+            try await frame.pack(id: begun.id, from: begun.from) { part in
+                switch part {
+                case .head(let id, let from, let size):
+                    guard try await packs.begin(id, from: from, size: size, mine) else { return false }
+                    await isNew.set()
+                    await tell(from, size)
+                case .bytes(let data):
+                    let (have, size) = try await packs.append(data, mine)
+                    await tell(have, size)
+                }
+                return true
+            }
+            guard started == turn else { throw CancellationError() }
+            guard await isNew.isSet else { return await packs.same(library) }
+            let pack = try await packs.finish(library, mine)
+            guard started == turn else { throw CancellationError() }
+            soft.use(pack)
+        } catch {
+            // What has come is good for something already.
+            if started == turn, !soft.pack.isWhole { await readPack() }
+            throw error
+        }
+    }
+
+    private func readPack() async {
+        guard let packs else { return }
+        let started = turn, pack = await packs.read()
+        guard started == turn, !pack.records.isEmpty else { return }
+        soft.use(pack)
+    }
+
+    /// Whether something has happened, told from somewhere else.
+    private actor Mark {
+        private(set) var isSet = false
+        func set() { isSet = true }
+    }
+
     // MARK: Clips
 
     /// With the mask of the clip, if it has one, already in the pictures.
@@ -178,7 +280,9 @@ final class PictureStore {
     /// One picture from the frame. Not for the views: they `load`, and wait their turn.
     func ask(_ path: String, _ query: [(String, String)]) async throws -> Picture {
         guard let api else { throw FrameError.noAnswer }
-        return try await api().picture(path, query)
+        let picture = try await api().picture(path, query)
+        received += picture.data.count
+        return picture
     }
 
     // MARK: Inside

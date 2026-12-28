@@ -1,0 +1,133 @@
+import Foundation
+import SwiftUI
+
+/// After the start, while nobody waits for anything: the pack, if the library has changed, and then the sharp tiles that are not on the
+/// phone yet, one at a time. Whatever the screen wants goes first, and what is under way for later is dropped for it. It can end at any
+/// moment: what is here is here, and the rest is found missing the next time.
+@MainActor
+final class QuietFill {
+    enum Seconds {
+        static let look = 0.25
+        /// So long the screen must have wanted nothing. A tile asks for its pictures one after the other, with moments between.
+        static let calm = 1.0
+        /// After a failure, and between two rounds.
+        static let rest = 5.0, round = 60.0, longRound = 600.0
+    }
+
+    private let store: FrameStore
+    private let pictures: PictureStore
+    private let pause: @MainActor (Duration) async throws -> Void
+    /// Those that the frame does not have.
+    private var without: Set<PictureRef> = []
+
+    init(_ store: FrameStore, _ pictures: PictureStore,
+         pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.store = store
+        self.pictures = pictures
+        self.pause = pause
+    }
+
+    /// For a task that is there only while the app is in front, the link is fresh, and the phone does not spare data.
+    func run() async {
+        await store.refreshLists()
+        let arcade = GamesArcade.of(store)
+        if arcade.cartridges == nil, store.games.contains(where: { $0.holdsCartridges }) { await arcade.read(store) }
+        while !Task.isCancelled {
+            let isAll = await round()
+            guard (try? await pause(.seconds(isAll ? Seconds.longRound : Seconds.round))) != nil else { return }
+        }
+    }
+
+    /// Whether nothing is missing now.
+    func round() async -> Bool {
+        var isAll = await pack()
+        var failures = 0
+        for ref in ReadyPlan(store).all(can: store.can) where !without.contains(ref) {
+            if Task.isCancelled || failures > 2 { return false }
+            if await pictures.isKept(ref) { continue }
+            do {
+                if try await !quietly({ [pictures] in try await pictures.fetch(ref) }) { isAll = false }
+                failures = 0
+            } catch is CancellationError {
+                return false
+            } catch where QuietFill.isLastWord(error) {
+                without.insert(ref)
+            } catch {
+                isAll = false
+                failures += 1
+                guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
+            }
+        }
+        return isAll
+    }
+
+    private static func isLastWord(_ error: any Error) -> Bool {
+        if case .refused? = error as? FrameError { return true }
+        return error is PictureError
+    }
+
+    /// False: it has not come.
+    private func pack() async -> Bool {
+        guard store.can.contains("pack"), store.listsAt != nil else { return true }
+        let library = await PackLibrary.of(Array(store.pieces.values))
+        guard await pictures.needsPack(for: library) else { return true }
+        for _ in 0..<3 {
+            do {
+                try await quietly { [pictures] in try await pictures.loadPack(for: library) { _, _ in } }
+                return true
+            } catch is CancellationError {
+                return false
+            } catch {
+                guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
+            }
+        }
+        return false
+    }
+
+    /// Does the work when the screen wants nothing, and once more when it was dropped for the screen. Throws a CancellationError only when
+    /// the whole is over.
+    func quietly<T: Sendable>(_ work: @escaping @MainActor () async throws -> T) async throws -> T {
+        while true {
+            try await calm()
+            let task = Task { try await work() }
+            pictures.queue.onUrgent = { task.cancel() }
+            defer { pictures.queue.onUrgent = nil }
+            do {
+                return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+            } catch {
+                try Task.checkCancellation()
+                guard error is CancellationError else { throw error }
+            }
+        }
+    }
+
+    private func calm() async throws {
+        var since = 0.0
+        while since < Seconds.calm {
+            try await pause(.seconds(Seconds.look))
+            // What was sent to the wall is waited for, too.
+            since = pictures.queue.isCalm && store.going == nil ? since + Seconds.look : 0
+        }
+    }
+}
+
+extension View {
+    /// Runs `QuietFill` whenever it may.
+    func fillsQuietly(_ store: FrameStore) -> some View { modifier(FillsQuietly(store: store)) }
+}
+
+private struct FillsQuietly: ViewModifier {
+    let store: FrameStore
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content.background {
+            // Apart, so that nothing else is made anew with it.
+            Color.clear.task(id: phase == .active && store.link == .fresh && !model.sparesData) {
+                guard phase == .active, store.link == .fresh, !model.sparesData else { return }
+                await QuietFill(store, model.pictures).run()
+            }
+        }
+    }
+}
