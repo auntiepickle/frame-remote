@@ -3,6 +3,8 @@ import SwiftUI
 /// The picture on the wall. It is one view at rest and touched, so that it travels when its place changes.
 struct WallPicture: View {
     let image: WallImage?
+    /// The piece whose clip plays over it; nil: none.
+    var moving: PieceKey? = nil
     let isOff: Bool
     /// The frame does not answer: what is seen is the last picture, and it says so by its color.
     let isLost: Bool
@@ -23,6 +25,7 @@ struct WallPicture: View {
                     Colors.solid.opacity(isLate ? 1 : 0)
                     if image == nil, isAwaited, isLate { ProgressView().controlSize(.large).tint(Colors.faint) }
                     Fading(image: image).geometryGroup()
+                    MovingPicture(key: moving, isOpened: true)
                 }
             }
             .saturation(isLost ? 0.12 : isBehind ? 0.7 : 1)
@@ -102,6 +105,7 @@ struct HeldPicture: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Fading(image: image)
+            .overlay { MovingPicture(key: image.key, isOpened: true) }
             .geometryGroup()
             .clipShape(shape)
             .background { shape.fill(Color.black).shadow(color: .black.opacity(0.6), radius: 30, y: 18) }

@@ -73,6 +73,12 @@ actor PictureFolder {
         makeRoom(part)
     }
 
+    func remove(_ name: String, _ part: Part) {
+        let file = PictureFolder.file(name)
+        try? FileManager.default.removeItem(at: place(part).appending(path: file, directoryHint: .notDirectory))
+        if known[part] != nil { known[part]?[file] = nil }
+    }
+
     func bytes() -> Int {
         Part.allCases.reduce(0) { $0 + PictureFolder.sum(files($1)) }
     }

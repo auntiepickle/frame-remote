@@ -87,7 +87,8 @@ fi
 if [[ "$what" == film ]]; then
   worst=0
   for walk in WallTests/testRestAndTouched WallTests/testNext WallTests/testTakeDownAndPutBack WallTests/testPlacesOpenAndClose \
-      CollectionTests/testPiece CollectionTests/testHangAsWellAndTakeOff FrameTests/testNight GamesTests/testDrawnGame; do
+      CollectionTests/testPiece CollectionTests/testHangAsWellAndTakeOff FrameTests/testNight GamesTests/testDrawnGame \
+      MovingTests/testATileMoves; do
     xcrun simctl io "$udid" recordVideo --codec h264 --force "$pictures/${walk#*/}.mp4" > /dev/null 2>&1 &
     camera=$!
     sleep 2

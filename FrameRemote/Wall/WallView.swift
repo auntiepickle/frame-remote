@@ -298,6 +298,7 @@ struct WallSurface: View {
             words(places, line)
         }
         .accessibilityHidden(isHidden)
+        .environment(\.playsClips, full != nil || !isHidden)
         let isSaid = hasMessage(line, places)
         pages(places, hasMessage: isSaid)
         GlassTogether(spacing: 4) {
@@ -329,7 +330,7 @@ struct WallSurface: View {
 
     @ViewBuilder private func pictures(_ places: WallPlaces) -> some View {
         let isBehind = screen.isWaiting || screen.coming != nil
-        WallPicture(image: screen.image, isOff: isOff, isLost: isLost, isBehind: isBehind && !isOff,
+        WallPicture(image: screen.image, moving: wallClip, isOff: isOff, isLost: isLost, isBehind: isBehind && !isOff,
                     isFree: places.wall != places.content && !isOff,
                     isAwaited: store.link == .asking || (store.link == .fresh && screen.piece != nil))
             .onTapGesture { step(places) }
@@ -363,6 +364,15 @@ struct WallSurface: View {
         if screen.isWaiting, !isLost, !isCovered(places) {
             RunningLine().at(places.running).transition(fading).zIndex(Layer.running)
         }
+    }
+
+    /// The piece that hangs moves here, too, while its panel is open: but only where the wall shows it as it is, for a clip knows
+    /// nothing of a filter or of a note over it.
+    private var wallClip: PieceKey? {
+        guard let key = screen.piece?.key, viewed == key, full == nil, screen.image?.key == key, !screen.isWaiting, screen.coming == nil,
+              !isOff, !isLost, store.state?.pieceInSight == key else { return nil }
+        let filter = store.state?.media?.current?.filter?.id ?? ""
+        return filter.isEmpty || filter == "original" ? key : nil
     }
 
     /// A tap on the picture.
@@ -452,6 +462,7 @@ struct WallSurface: View {
                 // Nothing of a page that lies below another is there, neither for VoiceOver nor for a test.
                 .accessibilityElement(children: isFront ? .contain : .ignore)
                 .accessibilityHidden(!isFront)
+                .environment(\.playsClips, isFront && full == nil)
                 // What lies deeper in a place comes from the right, as everywhere in iOS.
                 .transition(arriving(from: page == open.first ? .bottom : .trailing, isWhole: isWhole))
                 .zIndex(Layer.page + Double(page.at))

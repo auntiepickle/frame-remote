@@ -204,11 +204,13 @@ struct Cartridge: Codable, Identifiable, Equatable, Sendable {
     @Soft var play: String? = nil
     /// Another one after each start of the frame. Missing: this one cannot be picked.
     @Soft var cartridgeID: String? = nil
+    /// The same after every start: by it the list of clips names the cartridge. Missing: an older frame.
+    @Soft var cartridge: String? = nil
 
     var id: String { cartridgeID ?? "\(system ?? "")/\(title)" }
 
     enum CodingKeys: String, CodingKey {
-        case title, system, systemName, state, how, play
+        case title, system, systemName, state, how, play, cartridge
         case cartridgeID = "id"
     }
 }

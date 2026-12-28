@@ -5,6 +5,7 @@ struct GamesPage: View {
     let store: FrameStore
     let room: PlaceRoom
     @State private var reading = GalleryReading()
+    @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var letters
 
     private static let empty = "No games on this frame."
@@ -80,6 +81,10 @@ struct GamesPage: View {
     /// `isAlone`: there are no other games.
     @ViewBuilder private func cartridges(_ now: GamesNow, isAlone: Bool) -> some View {
         if let all = arcade.cartridges, !all.isEmpty || !isAlone {
+            // Only where at least one of them moves: else there would be the same picture in each row.
+            let cabinet = store.games.first { $0.holdsCartridges }, clips = model.pictures.moving.list
+            let hasPictures = all.contains { clip($0, in: cabinet).map { clips[$0] != nil } == true }
+            let refs = hasPictures ? GalleryCover.refs(nil, cabinet, can: store.can, isSparing: model.sparesData) : []
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(GamesShelf.shelves(all).enumerated()), id: \.offset) { number, shelf in
                     if !shelf.name.isEmpty {
@@ -90,7 +95,8 @@ struct GamesPage: View {
                             .padding(.bottom, 8)
                     }
                     ForEach(GamesLine.lines(shelf.cartridges, on: number)) { line in
-                        GamesRow(cartridge: line.cartridge, step: now.step(of: line.cartridge), words: now.words(for: line.cartridge),
+                        GamesRow(cartridge: line.cartridge, refs: refs, clip: clip(line.cartridge, in: cabinet),
+                                 step: now.step(of: line.cartridge), words: now.words(for: line.cartridge),
                                  link: store.link, isOff: now.isOff, isFirst: line.index == 0) { arcade.play(line.cartridge, store) }
                     }
                 }
@@ -100,6 +106,11 @@ struct GamesPage: View {
             GalleryNote(kind: .of(store.link, hasLists: arcade.cartridges != nil, hasFailed: arcade.hasFailed,
                                   empty: GamesPage.empty)) { arcade.readAgain() }
         }
+    }
+
+    private func clip(_ cartridge: Cartridge, in cabinet: Piece?) -> PieceKey? {
+        guard let cabinet, let name = cartridge.cartridge else { return nil }
+        return ClipList.key(cabinet.key, cartridge: name)
     }
 }
 
@@ -157,6 +168,9 @@ private struct GamesTile: View {
 
 private struct GamesRow: View {
     let cartridge: Cartridge
+    /// The cabinet's picture, over which the cartridge's own clip plays. None: a row without a picture.
+    let refs: [PictureRef]
+    let clip: PieceKey?
     let step: GamesStep
     let words: String?
     let link: LinkState
@@ -169,6 +183,11 @@ private struct GamesRow: View {
         let isLarge = letters.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
+            if !refs.isEmpty {
+                GalleryPicture(refs: refs, cartridge: clip)
+                    .frame(width: isLarge ? 90 : 54, height: isLarge ? 160 : 96)
+                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(cartridge.title).font(Styles.button).lineLimit(isLarge ? 5 : 2)
                 if let words { Text(words).font(Styles.second).foregroundStyle(Colors.faint) }

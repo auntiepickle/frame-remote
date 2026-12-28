@@ -19,6 +19,8 @@ enum GalleryCover {
 struct GalleryPicture: View {
     /// From soft to sharp. None: there is nothing to be shown, and the field stays quiet.
     let refs: [PictureRef]
+    /// A cartridge has a clip of its own, by this key, and no still: the one of `refs` is the arcade's.
+    var cartridge: PieceKey? = nil
     /// The last two. The one below is covered, and keeps the field from shining through while the other fades in.
     @State private var layers: [Layer] = []
     @State private var count = 0
@@ -51,6 +53,8 @@ struct GalleryPicture: View {
                             .zIndex(Double(layer.id))
                             .transition(AnyTransition.asymmetric(insertion: .opacity, removal: .identity))
                     }
+                    MovingPicture(key: cartridge ?? refs.first?.piece, crop: Filling.crop, isAlone: cartridge != nil)
+                        .zIndex(1_000_000)
                 }
             }
             .clipped()
@@ -140,6 +144,7 @@ struct GalleryPicture: View {
 /// Fills its place. What is cut goes more from below than from above: there mostly is less to be seen.
 private struct Filling: View {
     let image: UIImage
+    static let crop: CGFloat = 0.37
 
     var body: some View {
         Color.clear
@@ -153,7 +158,7 @@ private struct Filling: View {
 private extension VerticalAlignment {
     /// The same part of the picture's height lies on the same part of the height of its place.
     struct Crop: AlignmentID {
-        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height * 0.37 }
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height * Filling.crop }
     }
 
     static let crop = VerticalAlignment(Crop.self)

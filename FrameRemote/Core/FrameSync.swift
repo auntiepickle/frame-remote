@@ -86,6 +86,8 @@ extension SyncSource {
                   },
                   askAgain: {
                       pictures.soft.askAgain()
+                      // What moves, too. Without an answer it stays as it was, and that is no failure of the rest.
+                      await pictures.moving.refresh()
                       for _ in 0..<50 {
                           guard (try? await Task.sleep(for: .milliseconds(200))) != nil, !pictures.queue.isCalm else { return }
                       }

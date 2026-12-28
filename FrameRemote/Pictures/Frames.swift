@@ -70,7 +70,7 @@ enum PictureReader {
         return context.makeImage()
     }
 
-    private static func time(of at: Int, in source: CGImageSource) -> Double {
+    static func time(of at: Int, in source: CGImageSource) -> Double {
         let all = CGImageSourceCopyPropertiesAtIndex(source, at, nil) as? [CFString: Any]
         let webp = all?[kCGImagePropertyWebPDictionary] as? [CFString: Any]
         let told = webp?[kCGImagePropertyWebPUnclampedDelayTime] as? Double ?? webp?[kCGImagePropertyWebPDelayTime] as? Double

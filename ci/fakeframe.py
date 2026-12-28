@@ -34,6 +34,8 @@ path; it needs no header and no PIN and is answered whatever else is wrong. It a
                          pack        /pictures.pack?v=&from=: a soft picture (64 px) of every piece in one answer; without it 404. A piece that
                                      is still being drawn and one that was uploaded are not in it. With the PIN when one is set; 304 for
                                      the ETag, which is its name
+                         clips       /clips.json: which pieces and which cartridges have a moving preview, and the word "cartridge" in
+                                     /arcade/cartridges; without it 404. With the PIN when one is set; 304 for the ETag
                          anyhost     numbers of private networks as Host
                          screen      /control?action=screen&on=1|0; without it on= is not read and the screen turns over
                          showfor     /show?seconds= (10 to 86400), for this one showing; without it not read
@@ -234,11 +236,11 @@ STORAGE_FOLDERS = ("scenes", "web")         # folders of code: their pieces are 
 
 SYSTEMS = {"pocket": "Pocket handheld", "colour": "Colour handheld", "wide": "Wide handheld", "living": "Living-room console",
            "sixteen": "Sixteen-bit console"}
-CARTRIDGES = [                              # invented, all of them
-    {"title": "Moss Runner", "system": "pocket", "state": "plays", "how": "bot"},
-    {"title": "Kite Season", "system": "colour", "state": "plays", "how": "demo"},
+CARTRIDGES = [                              # invented, all of them; "clip": whose moving picture stands for it
+    {"title": "Moss Runner", "system": "pocket", "state": "plays", "how": "bot", "clip": "marbles"},
+    {"title": "Kite Season", "system": "colour", "state": "plays", "how": "demo", "clip": "boats"},
     {"title": "Cloud Postman and the Seventeen Letters of Winter", "system": "wide", "state": "nocore"},
-    {"title": "The Copper Well", "system": "living", "state": "plays", "how": "bot"},
+    {"title": "The Copper Well", "system": "living", "state": "plays", "how": "bot", "clip": "lanterns"},
     {"title": "Harbor Nine", "system": "sixteen", "state": "fault"}]
 
 # ---- the frame's lists: words and ids as the real server sends them ----------------------------------------------------------------
@@ -346,7 +348,7 @@ OCCASION_GROUPS = [("international", "International"), ("christian", "Christian"
 # ---- who may ask for what ----------------------------------------------------------------------------------------------------------
 CHANGING_GETS = ("/control", "/show", "/pixel/clear")
 PROTECTED_GETS = ("/file", "/screen.png", "/preview.png", "/preview.gif", "/clip.webp", "/filter/preview.webp", "/library.json",
-                  "/pictures.pack", "/log.json", "/when", "/occasions", "/wall.json", "/arcade/cartridges", "/arcade/play", "/settings.json", "/config",
+                  "/pictures.pack", "/clips.json", "/log.json", "/when", "/occasions", "/wall.json", "/arcade/cartridges", "/arcade/play", "/settings.json", "/config",
                   "/setup/profile.json")
 HEAVY_GETS = ("/thumb", "/pictures.pack", "/cover", "/preview.png", "/preview.gif", "/clip.json", "/clip.webp", "/screen.png",
               "/filter/preview.webp", "/scene.gif", "/pixel/swatch.png", "/pixel/text.png", "/notes/preview.webp", "/collection.json", "/library.json",
@@ -581,7 +583,7 @@ CONDITIONS = {"pin": None, "delay": [0.0, 0.0], "loss": 0.0, "silent": None, "lo
               "maxUploadMB": 200, "build": None, "failShow": None, "interval": None,
               "game": None, "note": None, "notice": None, "update": None, "music": False, "noCartridges": False, "empty": False, "paintings": False,
               "groups": "today", "seed": 1}
-CAN = ("sharp", "anyhost", "screen", "showfor", "uploadonce", "large", "coverrow", "pack")
+CAN = ("sharp", "anyhost", "screen", "showfor", "uploadonce", "large", "coverrow", "pack", "clips")
 FOREVER = 1e9
 
 
@@ -1285,6 +1287,8 @@ class Frame:
             o["id"] = hashlib.sha1((self.cart_salt + c["title"]).encode()).hexdigest()[:16]
             if c["state"] == "plays":
                 o["play"] = c["how"]
+            if "clips" in (self.fake["can"] or []):
+                o["cartridge"] = cartridge_name(c)
             out.append(o)
         return out
 
@@ -1799,6 +1803,26 @@ def clip_of(p):
     return (hashlib.sha1(data).hexdigest()[:16], data) if data is not None else (None, None)
 
 
+def cartridge_name(c):
+    """The same after every start, where the id is another one."""
+    return hashlib.sha1(("cartridge " + c["title"]).encode()).hexdigest()[:16]
+
+
+def all_clips(f):
+    """{key: (version, bytes, whether its pictures are the cells of a grid)}, of the pieces and of the cartridges."""
+    out = {}
+    for key, p in f.pieces.items():
+        name, data = clip_of(p)
+        if data is not None:
+            out[key] = (name[:8], data, bool(p.get("dots")))
+    cabinet = next((p for p in f.pieces.values() if p.get("arcade")), None)
+    for c in CARTRIDGES if cabinet and not f.fake["noCartridges"] else []:
+        if "clip" in c:
+            name, data = clip_of({"pic": c["clip"], "clip": True})
+            out["%s@%s" % (cabinet["key"], cartridge_name(c))] = (name[:8], data, c["clip"] == "boats")
+    return out
+
+
 # ---- the routes --------------------------------------------------------------------------------------------------------------------
 
 FRAME = None            # the one Frame of this program
@@ -2055,11 +2079,18 @@ def _clip_json(h, f, q):
 
 @route(GET, "/clip.webp")
 def _clip(h, f, q):
-    p = f.pieces.get(q.get("key"))
-    name, data = clip_of(p) if p else (None, None)
+    name, data, _ = all_clips(f).get(q.get("key"), (None, None, None))
     if data is None:
         return h.send(404, "text/plain", "no clip")
-    h.picture(data, '"%s"' % name, "private, max-age=31536000, immutable" if q.get("v") == name else "private, no-cache")
+    # (/clip.json has a longer name for the same one)
+    h.picture(data, '"%s"' % name, "private, max-age=31536000, immutable" if (q.get("v") or "")[:8] == name else "private, no-cache")
+
+
+@route(GET, "/clips.json")
+def _clips(h, f, q):
+    if "clips" not in (f.fake["can"] or []):
+        return h.send(404, "text/plain", "not found")
+    h.json_cached({"clips": {key: [name, len(data), CLIP_MS, int(cells)] for key, (name, data, cells) in all_clips(f).items()}})
 
 
 @route(GET, "/filter/preview.webp")

@@ -445,6 +445,21 @@ final class FrameClientTests: XCTestCase {
         XCTAssertEqual(StubProtocol.seen.first?.headers["If-None-Match"], "\"j-1\"")
     }
 
+    /// Just after a start the frame has no list yet, and says when to ask again.
+    func testTheListOfClips() async throws {
+        let list = #"{"clips": {"a#b@0123456789abcdef": ["7e4a01c3", 3, 3000, 1]}}"#
+        let client = makeClient(.json(503, #"{"ok": false, "busy": true}"#, ["Retry-After": "2"]), .json(200, list, ["ETag": "\"c-1\""]))
+        guard case .new(let found, etag: let etag) = try await client.clips(etag: nil) else { return XCTFail("That was new") }
+        XCTAssertEqual(found.clips["a#b@0123456789abcdef"], ClipEntry(version: "7e4a01c3", bytes: 3, milliseconds: 3000, isCells: true))
+        XCTAssertEqual(etag, "\"c-1\"")
+        XCTAssertEqual(StubProtocol.seen.map { $0.url }, Array(repeating: "http://eo2.local:8080/clips.json", count: 2))
+
+        guard case .same = try await makeClient(.answer(304, "application/json", [:], Data())).clips(etag: etag) else {
+            return XCTFail("That was the same")
+        }
+        XCTAssertEqual(StubProtocol.seen.first?.headers["If-None-Match"], "\"c-1\"")
+    }
+
     func testAControlSaysWhatItWants() async throws {
         let expected: [(ControlAction, String)] = [
             (.next, "action=next"), (.previous, "action=previous"), (.toggleScreen, "action=screen"),

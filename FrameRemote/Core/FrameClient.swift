@@ -97,6 +97,12 @@ actor FrameClient: FrameAPI {
         return try await document(ClipAnswer.self, ask(Call("/clip.json", query, kind: .heavy)))
     }
 
+    func clips(etag: String?) async throws -> Wanted<ClipList> {
+        let reply = try await ask(Call("/clips.json", kind: .heavy, etag: etag))
+        if reply.status == 304 { return .same }
+        return .new(try await document(ClipList.self, reply), etag: reply.etag)
+    }
+
     /// One picture. How many at a time, and in which order, is for the caller to say: the frame draws two.
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture {
         let reply = try await ask(Call(path, query, kind: .heavy))

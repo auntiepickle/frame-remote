@@ -28,6 +28,8 @@ final class PictureStore {
     let queue = PictureQueue()
     /// One of every piece, for the time until a sharper one is there.
     let soft = SoftPictures()
+    /// Which pieces have a clip. What plays them is `ClipPlayer`.
+    let moving = ClipShelf()
     /// How many bytes of pictures the frame has sent.
     private(set) var received = 0
     /// Somebody waits until the phone is up to date: nothing else is fetched for later.
@@ -68,6 +70,8 @@ final class PictureStore {
 
     init(folder: URL) {
         self.folder = PictureFolder(folder)
+        moving.pictures = self
+        moving.source = FrameClips(self)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil,
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -323,6 +327,39 @@ final class PictureStore {
             if isForGood { await folder.write(data, clip.url, .clips) }
             return remember(frames, name)
         }
+    }
+
+    // The clips of `moving`, each by its key and version, folded up as they came.
+
+    func kept(_ clip: ClipRef) async -> Data? {
+        let started = turn, data = await folder.read(clip.name, .clips)
+        return started == turn ? data : nil
+    }
+
+    func areKept(_ clips: [ClipRef]) async -> [Bool] {
+        await folder.has(all: clips.map { $0.name }, .clips)
+    }
+
+    /// From the phone, or by `film` when its turn has come: after all pictures that somebody waits for, and for later after those, too.
+    func fetch(_ clip: ClipRef, isUrgent: Bool, _ film: @escaping @MainActor () async throws -> Data) async throws -> Data {
+        let started = turn, folder = self.folder
+        return try await queue.run(clip.name, isUrgent: isUrgent, order: isUrgent ? 8 : 10) {
+            guard started == turn else { throw CancellationError() }
+            if let data = await folder.read(clip.name, .clips) { return data }
+            let data = try await film()
+            guard started == turn else { throw CancellationError() }
+            await folder.write(data, clip.name, .clips)
+            return data
+        }
+    }
+
+    func remove(_ clip: ClipRef) async {
+        await folder.remove(clip.name, .clips)
+    }
+
+    /// Those of another version go, and those of pieces that have none any more.
+    func keepOnly(_ clips: [ClipRef]) async {
+        await folder.keepOnly(clips.map { $0.name }, .clips)
     }
 
     // MARK: What is kept

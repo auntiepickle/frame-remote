@@ -35,6 +35,8 @@ final class AppModel {
     /// Set by the wall, which knows the window.
     @ObservationIgnored var pagesStandBeside = false
     let pictures: PictureStore
+    /// Of all clips that are in sight.
+    let player: ClipPlayer
     let outbox: Outbox
 
     private let book: FrameBook
@@ -79,7 +81,9 @@ final class AppModel {
             Keychain.removeAll()
             defaults.set(true, forKey: Keys.hasStarted)
         }
-        pictures = PictureStore(folder: AppModel.pictures(of: nil))
+        let pictures = PictureStore(folder: AppModel.pictures(of: nil))
+        self.pictures = pictures
+        player = ClipPlayer(pictures.moving)
         outbox = Outbox(book: book, makeAPI: makeAPI)
         #if DEBUG
         apply(arguments)
@@ -346,6 +350,7 @@ final class AppModel {
         ready = nil
         isOpening = false
         pictures.use(folder: AppModel.pictures(of: nil))
+        pictures.moving.use(nil)
         pictures.api = nil
         pictures.can = nil
         pictures.piece = nil
@@ -380,6 +385,7 @@ final class AppModel {
 
     private func lendPictures(to store: FrameStore) {
         pictures.use(folder: AppModel.pictures(of: store.record.id), pack: PackFile.place(of: store.record.id))
+        pictures.moving.use(Kept(frame: store.record.id))
         pictures.api = { [weak store] in
             guard let store else { throw FrameError.noAnswer }
             return try await store.api()

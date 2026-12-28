@@ -767,6 +767,29 @@ class BadDays(Case):
         fake(can=None)
         self.assertNotIn("id", get("/state").json["app"])
 
+    def test_the_list_of_clips(self):
+        self.assertEqual(get("/clips.json").status, 404)
+        self.assertNotIn("cartridge", get("/arcade/cartridges").json["cartridges"][0])
+        fake(can=["clips"])
+        a = get("/clips.json")
+        clips = a.json["clips"]
+        waves, boats = "local:Scenes/paper_waves.py#paper_waves", "local:Scenes/small_worlds.py#paper_boats"
+        self.assertEqual((clips[waves][3], clips[boats][3]), (0, 1))
+        self.assertNotIn(FIRST, clips)
+        carts = get("/arcade/cartridges").json["cartridges"]
+        self.assertIn("local:Scenes/corner_arcade.py#corner_arcade@" + carts[0]["cartridge"], clips)
+        for key, (version, size, ms, cells) in clips.items():
+            b = get("/clip.webp?key=%s&v=%s" % (q(key), version))
+            self.assertEqual((b.status, len(b.body), b.body[8:12], len(version)), (200, size, b"WEBP", 8))
+            self.assertIn("immutable", b.headers["Cache-Control"])
+        self.assertEqual(get("/clip.webp?v=1&key=" + q(FIRST)).status, 404)
+        self.assertEqual(get("/clips.json", headers={"If-None-Match": a.headers["ETag"]}).status, 304)
+        fake(restart=0.1)
+        until(lambda: get("/arcade/cartridges").status == 200)
+        self.assertEqual([c["cartridge"] for c in get("/arcade/cartridges").json["cartridges"]], [c["cartridge"] for c in carts])
+        fake(pin="1234")
+        self.refused(get("/clips.json"), 401)
+
     def test_an_uploads_id(self):
         fake(can=["uploadonce"], busy={"path": "/upload", "times": 1})
         path = "/upload?album=Garden&name=a.jpg&once="

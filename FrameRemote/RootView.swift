@@ -18,7 +18,7 @@ struct RootView: View {
                 Colors.ground.ignoresSafeArea().task(id: ObjectIdentifier(store)) { await model.finishOpening() }
             } else if let store = model.store {
                 // Another frame is another wall: nothing of the last one stays on the screen.
-                WallView(store: store).fillsQuietly(store).id(store.record.id)
+                WallView(store: store).fillsQuietly(store).playsClips(store).id(store.record.id)
                     // After the wait it is there whole at once, and the page of the wait fades away over it: nothing gets dark between.
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             } else {

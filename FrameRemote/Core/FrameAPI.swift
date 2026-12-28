@@ -49,6 +49,8 @@ protocol FrameAPI: Sendable {
     func arcade() async throws -> Arcade
     func arcadeNow() async throws -> ArcadeNow
     func clip(of key: PieceKey, onWall: Bool) async throws -> ClipAnswer
+    /// Which pieces have a clip, only from a frame whose `app.can` has "clips".
+    func clips(etag: String?) async throws -> Wanted<ClipList>
     func picture(_ path: String, _ query: [(String, String)]) async throws -> Picture
     /// The soft pictures of all pieces, only from a frame whose `app.can` has "pack". `id` and `from`: the rest of one that broke off.
     /// `have`: the name of the one that is here whole; if the frame has no other, `take` hears nothing.
@@ -80,6 +82,10 @@ protocol FrameAPI: Sendable {
 
 extension FrameAPI {
     /// What an older frame says.
+    func clips(etag: String?) async throws -> Wanted<ClipList> {
+        throw FrameError.refused(status: 404, message: "")
+    }
+
     func pack(id: String?, from: Int, have: String?, _ take: @Sendable (PackPart) async throws -> Bool) async throws {
         throw FrameError.refused(status: 404, message: "")
     }

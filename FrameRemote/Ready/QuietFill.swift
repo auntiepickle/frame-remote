@@ -1,9 +1,9 @@
 import Foundation
 import SwiftUI
 
-/// After the start, while nobody waits for anything: the pack, if the library has changed, and then the sharp tiles that are not on the
-/// phone yet, one at a time. Whatever the screen wants goes first, and what is under way for later is dropped for it. It can end at any
-/// moment: what is here is here, and the rest is found missing the next time.
+/// After the start, while nobody waits for anything: the pack, if the library has changed, then the sharp tiles that are not on the
+/// phone yet, one at a time, and at last the clips, two at a time. Whatever the screen wants goes first, and what is under way for later
+/// is dropped for it. It can end at any moment: what is here is here, and the rest is found missing the next time.
 @MainActor
 final class QuietFill {
     enum Seconds {
@@ -16,23 +16,30 @@ final class QuietFill {
         static let watch = 5.0
     }
 
+    /// So many clips come before it looks again whether anybody wants something.
+    private static let batch = 8
+
     private let store: FrameStore
     private let pictures: PictureStore
     private let pause: @MainActor (Duration) async throws -> Void
     private let now: @MainActor () -> Date
     /// The sharp tiles too, and not only the pack.
     private let getsTiles: Bool
+    /// Not where nothing may move.
+    private let getsClips: Bool
     /// Those that the frame does not have.
     private var without: Set<PictureRef> = []
     private var asked = 0
 
-    init(_ store: FrameStore, _ pictures: PictureStore, getsTiles: Bool = true, now: @escaping @MainActor () -> Date = { Date() },
+    init(_ store: FrameStore, _ pictures: PictureStore, getsTiles: Bool = true, getsClips: Bool = true,
+         now: @escaping @MainActor () -> Date = { Date() },
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.pictures = pictures
         self.pause = pause
         self.now = now
         self.getsTiles = getsTiles
+        self.getsClips = getsClips
     }
 
     /// For a task that is there only while the app is in front, the link is fresh, and the phone is not in Low Data Mode.
@@ -95,7 +102,34 @@ final class QuietFill {
                 guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
             }
         }
+        guard await clips() else { return false }
         return isAll
+    }
+
+    /// False: some are still to come.
+    private func clips() async -> Bool {
+        let shelf = pictures.moving
+        guard getsClips, store.can.contains("clips"), !ProcessInfo.processInfo.isLowPowerModeEnabled else { return true }
+        if !shelf.isRenewed {
+            guard await shelf.refresh() else { return false }
+        }
+        var rest = await shelf.missing(ClipPlan.order(shelf.list, ReadyPlan(store).all(can: store.can)))
+        var failures = 0
+        while !rest.isEmpty {
+            if Task.isCancelled || failures > 2 { return false }
+            let some = Array(rest.prefix(QuietFill.batch))
+            do {
+                try await quietly { try await shelf.fetch(all: some) }
+                rest.removeFirst(some.count)
+                failures = 0
+            } catch is CancellationError {
+                return false
+            } catch {
+                failures += 1
+                guard (try? await pause(.seconds(Seconds.rest))) != nil else { return false }
+            }
+        }
+        return true
     }
 
     private static func isLastWord(_ error: any Error) -> Bool {
@@ -162,13 +196,16 @@ private struct FillsQuietly: ViewModifier {
     let store: FrameStore
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var isReduced
+    @Environment(\.accessibilityPlayAnimatedImages) private var playsImages
 
     func body(content: Content) -> some View {
         content.background {
             // Apart, so that nothing else is made anew with it.
-            Color.clear.task(id: [phase == .active && store.link == .fresh && !model.isConstrained, model.isExpensive]) {
+            Color.clear.task(id: [phase == .active && store.link == .fresh && !model.isConstrained, model.isExpensive,
+                                     isReduced || !playsImages]) {
                 guard phase == .active, store.link == .fresh, !model.isConstrained else { return }
-                await QuietFill(store, model.pictures, getsTiles: !model.isExpensive).run()
+                await QuietFill(store, model.pictures, getsTiles: !model.isExpensive, getsClips: !isReduced && playsImages).run()
             }
         }
     }
