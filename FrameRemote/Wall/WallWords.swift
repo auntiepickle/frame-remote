@@ -92,8 +92,17 @@ enum WallWords {
     static func isWhole(_ state: FrameState?, _ known: Piece?) -> Bool {
         guard let state, let current = state.media?.current, let known else { return true }
         if current.isGame || isCovered(state) { return true }
-        guard known.type == "image" || known.type == "video" else { return false }
-        let credit = current.credit ?? known.credit
+        return isWhole(type: known.type, current.credit ?? known.credit)
+    }
+
+    /// The same for a piece that does not hang: as it will be when it does.
+    static func isWhole(_ known: Piece?) -> Bool {
+        guard let known, !known.isGame else { return true }
+        return isWhole(type: known.type, known.credit)
+    }
+
+    private static func isWhole(type: String?, _ credit: Credit?) -> Bool {
+        guard type == "image" || type == "video" else { return false }
         return credit == nil || credit == Credit()
     }
 

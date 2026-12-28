@@ -60,6 +60,9 @@ final class WallScreen {
     @ObservationIgnored private var endedAt: Date?
     /// The piece after the one that was taken down: when it goes, too, the way back goes with it.
     @ObservationIgnored private var follower: PieceKey?
+    /// When the hint for the first time was said, and whether it has come once more since.
+    @ObservationIgnored private var tipAt: Date?
+    @ObservationIgnored private var hasRepeatedTip = false
 
     // MARK: What hangs
 
@@ -286,7 +289,20 @@ final class WallScreen {
     func say(_ kind: WallAnswer.Kind) {
         answer = WallAnswer(kind: kind)
         follower = nil
+        if kind == .tip { tipAt = Date() }
     }
+
+    /// Something opens over the wall, and the hint goes: there is no picture to be tapped. True: hardly anybody can have read it, and it may
+    /// come back, once, when the wall is alone again.
+    func opensOverTip(at date: Date = Date()) -> Bool {
+        guard answer?.kind == .tip else { return false }
+        answer = nil
+        guard !hasRepeatedTip, let tipAt, date.timeIntervalSince(tipAt) < WallScreen.tipSeconds else { return false }
+        hasRepeatedTip = true
+        return true
+    }
+
+    private static let tipSeconds = 4.0
 
     func forgetAnswer() { answer = nil }
 

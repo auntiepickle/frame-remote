@@ -129,6 +129,27 @@ final class FrameTests: XCTestCase {
         take("frame-lost", app)
     }
 
+    /// The frame had no pictures when the app was opened, and has them now.
+    @MainActor
+    func testSync() throws {
+        try frame.set(#"{"pendingThumbs": true}"#)
+        let app = start()
+        let sync = app.buttons["frame.sync"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        pause(4)
+        try frame.set(#"{"pendingThumbs": 0, "packSpeed": 800}"#)
+        sync.tap()
+        waitUntil("they are on their way", 20) { self.said(sync).hasPrefix("Getting") && self.said(sync).hasSuffix("new pictures") }
+        take("sync-running", app)
+        try frame.set(#"{"packSpeed": 0}"#)
+        waitUntil("they are here", 40) { self.said(sync).first?.isNumber == true && self.said(sync).hasSuffix("new pictures") }
+        take("sync-done", app)
+        waitUntil("it says when that was", 30) { self.said(sync) == "Synced just now" }
+        sync.tap()
+        // The one that the frame draws only when it is asked for may be ready by now.
+        waitUntil("there is hardly anything more", 30) { ["Up to date", "1 new picture"].contains(self.said(sync)) }
+    }
+
     // MARK: More settings, and Connection
 
     @MainActor

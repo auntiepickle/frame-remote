@@ -428,8 +428,8 @@ final class GettingReadyTests: XCTestCase {
         XCTAssertEqual(line(.library(1)), "1 piece is on your frame")
         XCTAssertEqual(line(.library(1306)), "\(1306.formatted()) pieces are on your frame")
         XCTAssertEqual(line(.coming(412, of: 1306)), "412 of \(1306.formatted())")
-        XCTAssertEqual(line(.sharp(1306, of: 1306)), "All \(1306.formatted()) are here. Now the first sharp ones.")
-        XCTAssertEqual(line(.sharp(80, of: 90)), "80 are here. Now the first sharp ones.")
+        XCTAssertEqual(line(.sharp(1306, of: 1306)), "All \(1306.formatted()) are here. Almost there.")
+        XCTAssertEqual(line(.sharp(80, of: 90)), "80 are here. Almost there.")
         let lost = ReadyWords.page(link: .fresh, isLost: true, isStuck: false, canOpen: false, stage: .coming(1, of: 2))
         XCTAssertFalse(lost.text.contains("of"), "What went wrong is said instead")
     }

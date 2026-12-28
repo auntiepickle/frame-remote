@@ -16,6 +16,8 @@ final class AppModel {
     private(set) var store: FrameStore?
     /// The frame is new to this phone, and its pictures are on their way: they come before the wall.
     private(set) var ready: GettingReady?
+    /// Brings the phone up to date with this frame when somebody asks for it.
+    private(set) var sync: FrameSync?
     /// The frame has just been opened, and nothing of it is shown yet: what the phone has is still being read, and a frame without its
     /// pack on the phone may be one that has it since its update. When its answer takes a while, `ready` is there already, and shows the
     /// page of the wait. Ends with `finishOpening` or `askOn`.
@@ -315,6 +317,7 @@ final class AppModel {
         self.ready = nil
         isOpening = false
         hasLooked = true
+        if ready.isDone { sync?.isUpToDate() }
         if let id = store?.record.id, byHand || PackFile.isThere(for: id), !waited.contains(id.uuidString) { waited.append(id.uuidString) }
         defaults.removeObject(forKey: Keys.unready)
     }
@@ -338,6 +341,8 @@ final class AppModel {
     private func leave() {
         store?.stop()
         store = nil
+        sync?.stop()
+        sync = nil
         ready = nil
         isOpening = false
         pictures.use(folder: AppModel.pictures(of: nil))
@@ -369,6 +374,7 @@ final class AppModel {
         new.onState = { [weak self] state, askedAt in self?.pictures.wallShows(state.pieceInSight, askedAt: askedAt) }
         store = new
         lendPictures(to: new)
+        sync = FrameSync(SyncSource(new, pictures), kept: Kept(frame: record.id))
         if isInFront { new.start() }
     }
 

@@ -35,10 +35,11 @@ struct GalleryPicture: View {
     private struct Wish: Equatable {
         var refs: [PictureRef]
         var canAsk: Bool
+        var asked: Int
     }
 
     var body: some View {
-        let wish = Wish(refs: refs, canAsk: model.store?.link == .fresh)
+        let wish = Wish(refs: refs, canAsk: model.store?.link == .fresh, asked: model.pictures.soft.asked)
         Color.clear
             .overlay {
                 ZStack {

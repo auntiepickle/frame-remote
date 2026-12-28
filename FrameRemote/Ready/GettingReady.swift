@@ -589,7 +589,7 @@ enum ReadyWords {
         case .library(let count): return count == 1 ? "1 piece is on your frame" : "\(count.formatted()) pieces are on your frame"
         case .coming(let have, let total): return "\(have.formatted()) of \(total.formatted())"
         case .sharp(let have, let total):
-            return (have < total ? "\(have.formatted()) are here. " : "All \(total.formatted()) are here. ") + "Now the first sharp ones."
+            return (have < total ? "\(have.formatted()) are here. " : "All \(total.formatted()) are here. ") + "Almost there."
         }
     }
 

@@ -141,6 +141,15 @@ struct PackLibrary: Sendable, Equatable {
     /// The same for the same pieces with the same times, in whatever order they come.
     private(set) var tag = ""
 
+    /// Those of which the pack has no picture, or one from before their last change.
+    func lacking(in pack: PicturePack) -> Set<PicturePack.Name> {
+        Set(times.filter { name, t in
+            guard let record = pack.records[name] else { return true }
+            // One without a time: a web page.
+            return t != 0 && record.t != t
+        }.keys)
+    }
+
     /// Not on the main thread: these are some thousand hashes.
     static func of(_ pieces: [Piece]) async -> PackLibrary {
         var library = PackLibrary(), sum: UInt64 = 0

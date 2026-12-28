@@ -14,7 +14,7 @@ enum Place: Hashable, Sendable {
         switch self {
         case .collection, .games, .gallery, .storage, .hanging: return nil
         case .piece: return Panel(height: 520, share: 0.55, hidesName: true)
-        case .frame: return Panel(height: 362, share: 0.6, isShort: true)
+        case .frame: return Panel(height: 418, share: 0.6, isShort: true)
         case .more: return Panel(height: 338, share: 0.6, isShort: true)
         case .connection: return Panel(height: 390, share: 0.6, isShort: true)
         }

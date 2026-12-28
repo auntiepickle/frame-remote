@@ -30,6 +30,8 @@ final class PictureStore {
     let soft = SoftPictures()
     /// How many bytes of pictures the frame has sent.
     private(set) var received = 0
+    /// Somebody waits until the phone is up to date: nothing else is fetched for later.
+    var isSyncing = false
     private var folder: PictureFolder
     private var packs: PackFile?
     private var reading: Task<Void, Never>?
@@ -194,6 +196,31 @@ final class PictureStore {
     /// The frame was asked for it a short time ago and is drawing it. Each time that it is asked it may begin anew.
     func isBeingDrawn(_ ref: PictureRef, now: Date) -> Bool {
         drawing[ref].map { abs(now.timeIntervalSince($0)) < 600 } ?? false
+    }
+
+    /// What was not there the last time may be there now.
+    func forgetMisses() {
+        drawing = [:]
+        soft.askAgain()
+    }
+
+    /// Takes the files away that nobody will ask for any more: of a piece that is gone, or as it was before it changed.
+    func keepOnly(_ galleries: [Gallery], _ pieces: [PieceKey: Piece], can: Set<String>) async {
+        // An empty library is more likely a mistake than a frame without anything.
+        guard !pieces.isEmpty else { return }
+        let started = turn, folder = self.folder
+        var refs = pieces.values.flatMap { [$0.small, $0.tile, $0.page] }
+        for gallery in galleries {
+            for cover in gallery.covers ?? [] {
+                let t = PictureRef.stamp(cover.t)
+                refs += [.small(cover.key, t: t), .tile(cover.key, t: t), .page(cover.key, t: t)]
+            }
+            if let ref = PictureRef(cover: gallery, can: can) { refs.append(ref) }
+        }
+        let names = refs.map { $0.name }, walls = pieces.keys.map { PictureRef.wall($0, stamp: "", width: nil).name }
+        guard started == turn else { return }
+        await folder.keepOnly(names, .pictures)
+        await folder.keepOnly(walls, .walls)
     }
 
     // MARK: The pack

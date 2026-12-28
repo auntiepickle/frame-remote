@@ -34,6 +34,8 @@ struct WallSurface: View {
     @State private var measure: WallMeasure?
     /// The last tap on the picture.
     @State private var steppedAt = Date.distantPast
+    /// The piece that fills the screen without hanging. Its panel, and whatever lies below that, stays as it is behind it.
+    @State private var full: PieceKey?
     /// Not 1: iOS rounds what it scales to whole dots.
     @ScaledMetric(relativeTo: .subheadline) private var hundred: CGFloat = 100
 
@@ -59,6 +61,11 @@ struct WallSurface: View {
                 model.hasToLearn = false
                 screen.say(.tip)
             }
+            .onChange(of: isOpen) { _, isOpen in
+                if isOpen, screen.opensOverTip() { model.hasToLearn = true }
+            }
+            .onChange(of: isFullOver(places)) { _, isOver in if isOver { leaveFull() } }
+            .onChange(of: full != nil && screen.piece?.key == full) { _, hangs in if hangs { becomeWall() } }
     }
 
     /// Whether the picture lies there cut and quiet for the first time, and somebody can be told how to see all of it.
@@ -68,7 +75,7 @@ struct WallSurface: View {
     }
 
     private func whole(_ places: WallPlaces?) -> some View {
-        let isAlone = places?.canRest == true && !isTouched && !isOpen
+        let isAlone = places?.canRest == true && (full != nil || (!isTouched && !isOpen))
         // What stands on the screen lies over it, not beside it in a stack: a part as high as the window would change the measure
         // from which its own place comes, and the row would end below the edge.
         return Color.clear
@@ -76,7 +83,10 @@ struct WallSurface: View {
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     WallGround(light: screen.light, isOff: isOff, isLost: isLost)
-                    if let places { parts(places) }
+                    if let places {
+                        parts(places)
+                        if let full { preview(full, places) }
+                    }
                 }
                 .animation(Motion.place(isReduced), value: model.way)
                 // It grows for a line above its list, and when a piece comes back from Storage.
@@ -91,10 +101,14 @@ struct WallSurface: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var places: WallPlaces? {
+    private var space: WallSpace? {
         guard let measure, measure.window.size.width > 0 else { return nil }
-        let space = WallSpace(size: measure.window.size, safe: measure.safe, column: columnEdge, isLargeText: letters.isAccessibilitySize,
-                              letters: hundred / 100, folds: measure.window.folds)
+        return WallSpace(size: measure.window.size, safe: measure.safe, column: columnEdge, isLargeText: letters.isAccessibilitySize,
+                         letters: hundred / 100, folds: measure.window.folds)
+    }
+
+    private var places: WallPlaces? {
+        guard let space else { return nil }
         if let panel { return WallPlaces.at(space, .panel(panel)) }
         return WallPlaces.at(space, isTouched ? .touched : screen.isWhole && !isOff ? .whole : .rest)
     }
@@ -150,10 +164,99 @@ struct WallSurface: View {
         withAnimation(Motion.place(isReduced)) { self.isTouched = isTouched }
     }
 
-    /// Whatever is open goes, and the picture has the screen.
+    /// The picture that is in front has the screen. If that is the wall's, whatever is open goes.
     private func fill() {
-        model.goToWall()
-        touch(false)
+        if case .piece(let key) = front {
+            withAnimation(Motion.place(isReduced)) { full = key }
+        } else {
+            model.goToWall()
+            touch(false)
+        }
+    }
+
+    // MARK: A piece on the whole screen that does not hang
+
+    private var front: WallFill { WallFill.of(viewed: viewed, hanging: screen.piece?.key, held: screen.coming?.key) }
+
+    /// As the button says it.
+    private var fillTitle: String {
+        if case .piece(let key) = front { return "Fill the screen with \(viewedPiece(key).title)" }
+        return screen.piece.map { "Fill the screen with \($0.title)" } ?? "Fill the screen"
+    }
+
+    private func leaveFull() { withAnimation(Motion.place(isReduced)) { full = nil } }
+
+    /// It cannot stay: the window has another form now, its panel is gone, or the frame could not hang it. That the panel then says.
+    private func isFullOver(_ places: WallPlaces?) -> Bool {
+        guard let full else { return false }
+        if let places, !places.canRest { return true }
+        if let going = store.going, going.key == full {
+            if case .failed = going.step { return true }
+            return false
+        }
+        return viewed != full && screen.piece?.key != full && screen.coming?.key != full
+    }
+
+    /// It hangs. The wall's own picture takes its place, unseen.
+    private func becomeWall() {
+        model.hasToLearn = false
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            full = nil
+            isTouched = isSpoken
+            model.goToWall()
+        }
+    }
+
+    /// Where the picture lies: as it will when it hangs.
+    private func fullPlace(_ key: PieceKey, _ places: WallPlaces) -> CGRect {
+        guard let space else { return places.content }
+        return WallPlaces.at(space, WallWords.isWhole(store.pieces[key]) ? .whole : .rest).wall
+    }
+
+    /// Below the held picture the ground, over it what can be done.
+    @ViewBuilder private func preview(_ key: PieceKey, _ places: WallPlaces) -> some View {
+        // Only what is about this piece, or about a tap here.
+        let isAbout = store.going?.key == key || store.notice != nil || isLost, line = isAbout ? WallWords.line(now) : nil
+        let step = PieceStep.of(key, store.pieces[key], now, isOff: isOff)
+        ZStack {
+            Colors.ground
+            if screen.comingImage == nil, screen.piece?.key != key { ProgressView().controlSize(.large).tint(Colors.faint) }
+        }
+        .accessibilityHidden(true)
+        .transition(fading)
+        .zIndex(Layer.ground)
+        PreviewCover(piece: viewedPiece(key), line: line?.short ?? "Preview", isWaiting: line?.short != nil && line?.mark == .wait,
+                     button: button(step), link: store.link, corner: columnEdge == nil ? fullCorner(places) : nil,
+                     foot: CGRect(x: places.row.minX, y: places.row.maxY - 120, width: places.row.width, height: 120),
+                     hang: { hang(key, step) }, back: { leaveFull() })
+            .transition(fading)
+            .zIndex(Layer.cover)
+    }
+
+    /// Where the button has been that led here.
+    private func fullCorner(_ places: WallPlaces) -> CGRect? {
+        if let corner = places.fill { return corner }
+        return space.flatMap { WallPlaces.at($0, .touched).fill }
+    }
+
+    /// The one of the panel: a piece from Storage first goes back to its galleries.
+    private func button(_ step: PieceStep) -> String? {
+        switch step {
+        case .hang(let title): return title
+        case .putBack: return Words.putBack
+        case .nothing, .hangs: return nil
+        }
+    }
+
+    /// It stays on the whole screen, and the wall comes to it.
+    private func hang(_ key: PieceKey, _ step: PieceStep) {
+        switch step {
+        case .hang: store.show(key)
+        case .putBack: store.putBack(key, onTheWall: false)
+        case .nothing, .hangs: break
+        }
     }
 
     // MARK: What is there
@@ -161,6 +264,7 @@ struct WallSurface: View {
     /// What lies over what. Named for every part: without it iOS puts what leaves behind all the rest, and it is gone at once.
     private enum Layer {
         static let picture = 1.0, turnOn = 2.0, held = 3.0, running = 4.0, words = 5.0, page = 10.0, panel = 20.0, row = 30.0, said = 31.0
+        static let ground = 40.0, full = 41.0, cover = 42.0
     }
 
     @ViewBuilder private func parts(_ places: WallPlaces) -> some View {
@@ -207,7 +311,7 @@ struct WallSurface: View {
             .accessibilityElement()
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(places.canRest ? [.isImage, .isButton] : .isImage)
-            .accessibilityHint(!places.canRest ? "" : isTouched || isOpen ? "Fills the screen" : "Shows all of it, and what you can do")
+            .accessibilityHint(hint(places))
             // Not by a tap in its middle: the button that turns the screen on stands there.
             .accessibilityAction { step(places) }
             .accessibilityIdentifier("wall.picture")
@@ -221,13 +325,15 @@ struct WallSurface: View {
             .transition(fading)
             .zIndex(Layer.turnOn)
         }
-        if let held = screen.comingImage {
-            let place = screen.isSettling ? places.wall : places.held
-            HeldPicture(image: held, radius: screen.isSettling ? 0 : places.wall == places.content ? 18 : places.held.width * 0.055)
+        // On the whole screen it stays until the wall's own picture has its place.
+        if let held = screen.comingImage ?? (full != nil && full == screen.piece?.key ? screen.image : nil) {
+            let place = full.map { fullPlace($0, places) } ?? (screen.isSettling ? places.wall : places.held)
+            let isEven = full != nil || screen.isSettling
+            HeldPicture(image: held, radius: isEven ? 0 : places.wall == places.content ? 18 : places.held.width * 0.055)
                 .at(place)
                 .transition(isReduced ? AnyTransition.opacity
                     : AnyTransition.opacity.combined(with: .scale(scale: 0.94, anchor: .of(place, .center))))
-                .zIndex(Layer.held)
+                .zIndex(full == nil ? Layer.held : Layer.full)
         }
         if screen.isWaiting, !isLost, !isCovered(places) {
             RunningLine().at(places.running).transition(fading).zIndex(Layer.running)
@@ -240,6 +346,12 @@ struct WallSurface: View {
         guard places.canRest, steppedAt.timeIntervalSinceNow < -0.35 else { return }
         steppedAt = Date()
         if isOpen { fill() } else { touch(!isTouched) }
+    }
+
+    private func hint(_ places: WallPlaces) -> String {
+        guard places.canRest else { return "" }
+        if case .piece = front { return fillTitle }
+        return isTouched || isOpen ? "Fills the screen" : "Shows all of it, and what you can do"
     }
 
     /// The picture's name for VoiceOver.
@@ -274,7 +386,7 @@ struct WallSurface: View {
                 .zIndex(Layer.words)
         }
         if let corner = places.fill {
-            RoundButton("Fill the screen", Symbols.whole, size: 44) { fill() }
+            RoundButton(fillTitle, Symbols.whole, size: 44) { fill() }
                 .accessibilityIdentifier("wall.fill")
                 .at(corner)
                 .transition(fading)
@@ -360,6 +472,7 @@ struct WallSurface: View {
     /// The Duo's column: from the top the way back, at the foot the two arrows.
     private func columnItems(_ places: WallPlaces?) -> [BarItem] {
         guard let places else { return [] }
+        if full != nil { return [BarItem(title: "Close the preview", symbol: Symbols.smaller, place: .pinned) { leaveFull() }] }
         var items: [BarItem] = []
         if hasPage(places), !model.way.isEmpty {
             items.append(BarItem(title: Words.done, symbol: Symbols.done, place: .leading) { model.goToWall() })
@@ -367,7 +480,7 @@ struct WallSurface: View {
                 items.append(BarItem(title: Words.back, symbol: Symbols.previous, place: .pinned) { model.back() })
             }
         } else if places.canRest, isTouched || isOpen {
-            items.append(BarItem(title: "Fill the screen", symbol: Symbols.whole, place: .pinned) { fill() })
+            items.append(BarItem(title: fillTitle, symbol: Symbols.whole, place: .pinned) { fill() })
         }
         if isCovered(places) { return items }
         let deeds = self.deeds(for: screen.piece)

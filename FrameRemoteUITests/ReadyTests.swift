@@ -27,6 +27,7 @@ final class ReadyTests: XCTestCase {
         app.buttons["place.collection"].firstMatch.tap()
         let first = app.buttons["gallery.Quiet shores"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
+        waitUntil("the hint about the picture is gone", 5) { !app.staticTexts["Tap the picture to see all of it"].exists }
         take("ready-collection", app)
         for _ in 0..<4 { app.swipeUp(velocity: .fast) }
         expectNoEmptyTile(app, "Collection")

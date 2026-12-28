@@ -72,6 +72,14 @@ actor PictureFolder {
         Part.allCases.reduce(0) { $0 + PictureFolder.sum(files($1)) }
     }
 
+    func keepOnly(_ names: [String], _ part: Part) {
+        let wanted = Set(names.map { PictureFolder.file($0) })
+        for file in files(part).keys where !wanted.contains(file) {
+            try? FileManager.default.removeItem(at: place(part).appending(path: file, directoryHint: .notDirectory))
+            known[part]?[file] = nil
+        }
+    }
+
     func removeAll() {
         for part in Part.allCases {
             try? FileManager.default.removeItem(at: place(part))

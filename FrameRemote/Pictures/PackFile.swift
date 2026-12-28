@@ -66,12 +66,7 @@ actor PackFile {
     func wait(for library: PackLibrary, _ pack: PicturePack, now: Date) -> Double? {
         note(library, now)
         guard about.whole != nil, FileManager.default.fileExists(atPath: path(whole)) else { return 0 }
-        let isLacking = library.times.contains { name, t in
-            guard let record = pack.records[name] else { return true }
-            // One without a time: a web page.
-            return t != 0 && record.t != t
-        }
-        guard isLacking else { return nil }
+        guard !library.lacking(in: pack).isEmpty else { return nil }
         let changedAt = about.changedAt ?? about.askedAt ?? .distantPast
         guard let askedAt = about.askedAt, askedAt >= changedAt else {
             return left(PackFile.soon, since: changedAt, now)

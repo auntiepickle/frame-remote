@@ -175,6 +175,44 @@ final class CollectionTests: XCTestCase {
         take("piece-hangs", app)
     }
 
+    /// The button fills the screen with the piece that is in front, and not with the one that hangs. The way back leads to its panel.
+    @MainActor
+    func testPreviewOnTheWholeScreen() throws {
+        let app = start()
+        open(hung, app)
+        tile("Moonlight", app).tap()
+        XCTAssertTrue(app.buttons["piece.hang"].waitForExistence(timeout: 10))
+        pause(2)
+        let fill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fill the screen with'")).firstMatch
+        try XCTSkipUnless(fill.exists, "Here the picture always stands beside its words")
+        XCTAssertTrue(fill.label.contains("Moonlight"), fill.label)
+        fill.tap()
+        let name = app.staticTexts["preview.title"], hang = app.buttons["preview.hang"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        XCTAssertTrue(name.label.hasPrefix("Moonlight"))
+        XCTAssertEqual(app.staticTexts["preview.line"].label, "Preview")
+        XCTAssertTrue(hang.exists)
+        pause(2)
+        take("preview-full", app)
+
+        app.buttons["Close the preview"].firstMatch.tap()
+        waitUntil("the preview is gone", 10) { !name.exists }
+        pause(1)
+        XCTAssertTrue(app.buttons["piece.hang"].isHittable, "The panel is still there")
+        XCTAssertTrue(self.title(app).hasPrefix("Moonlight"))
+        take("preview-back", app)
+
+        // From there it can be hung as well.
+        fill.tap()
+        XCTAssertTrue(hang.waitForExistence(timeout: 10))
+        pause(1)
+        hang.tap()
+        waitUntil("it hangs, and the label is gone", 40) { !name.exists && self.wall(app).label.contains("Moonlight") }
+        pause(1)
+        XCTAssertEqual(self.title(app), "", "Nothing is open")
+        take("preview-hung", app)
+    }
+
     // MARK: Without the frame, and behind a dark screen
 
     @MainActor

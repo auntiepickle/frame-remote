@@ -559,7 +559,20 @@ final class FrameStore {
             }
         }
         let error = await readLists()
-        guard isWanted, let error else { return }
+        if isWanted, let error { tell(error) }
+    }
+
+    /// For `FrameSync`: from now on, not before; and what fails is thrown, and not said.
+    func readState() async throws { _ = try await stateNow() }
+
+    func readListsNow() async throws {
+        if let error = await readLists() { throw error }
+        // Without the PIN only half of them comes, and that is no failure of the link.
+        if link == .pinNeeded { throw FrameError.pinNeeded }
+    }
+
+    /// Why something could not be read that somebody has asked for.
+    func tell(_ error: FrameError) {
         switch error {
         case .pinNeeded: onPINNeeded?()
         case .refused(_, let message) where !message.isEmpty: say(message)

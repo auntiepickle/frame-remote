@@ -199,6 +199,7 @@ final class WallTests: XCTestCase {
     @MainActor
     private func button(_ name: String, or title: String, _ app: XCUIApplication) -> XCUIElement {
         let own = app.buttons[name]
-        return own.exists ? own : app.buttons[title].firstMatch
+        // One of them also names the piece.
+        return own.exists ? own : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 }

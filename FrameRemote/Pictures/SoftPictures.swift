@@ -7,6 +7,8 @@ import UIKit
 final class SoftPictures {
     /// Counted up with every other pack, so that what is on the screen looks again.
     private(set) var edition = 0
+    /// Counted up when somebody wants the phone to be up to date: then what is on the screen asks again for what it lacks.
+    private(set) var asked = 0
     @ObservationIgnored private(set) var pack = PicturePack()
     @ObservationIgnored private var images: [PicturePack.Name: UIImage] = [:]
     /// Those that are no picture after all.
@@ -58,6 +60,8 @@ final class SoftPictures {
             }
         }
     }
+
+    func askAgain() { asked += 1 }
 
     /// Another frame.
     func forget() {

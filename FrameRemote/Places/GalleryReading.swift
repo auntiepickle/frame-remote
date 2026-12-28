@@ -18,6 +18,7 @@ private struct ReadsLists: ViewModifier {
     let store: FrameStore
     @Binding var reading: GalleryReading
     let isPulled: Bool
+    @Environment(AppModel.self) private var model
 
     private struct Wish: Equatable {
         var isFresh: Bool
@@ -26,8 +27,8 @@ private struct ReadsLists: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if isPulled {
-            // What fails is said by the store.
-            reads(content).refreshable { [store] in await store.refreshLists(now: true) }
+            // The same as "Sync" in the frame's panel. The pictures come when the list has gone up again.
+            reads(content).refreshable { [model] in await model.sync?.pulled() }
         } else {
             reads(content)
         }

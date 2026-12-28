@@ -24,6 +24,7 @@ final class QuietFill {
     private let getsTiles: Bool
     /// Those that the frame does not have.
     private var without: Set<PictureRef> = []
+    private var asked = 0
 
     init(_ store: FrameStore, _ pictures: PictureStore, getsTiles: Bool = true, now: @escaping @MainActor () -> Date = { Date() },
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
@@ -70,6 +71,10 @@ final class QuietFill {
 
     /// Whether nothing is missing now but what the frame is still drawing.
     func round() async -> Bool {
+        if asked != pictures.soft.asked {
+            asked = pictures.soft.asked
+            without = []
+        }
         var isAll = await pack()
         guard getsTiles else { return isAll }
         var failures = 0
@@ -143,7 +148,7 @@ final class QuietFill {
         while since < Seconds.calm {
             try await pause(.seconds(Seconds.look))
             // What was sent to the wall is waited for, too.
-            since = pictures.queue.isCalm && !store.isSending && store.going == nil ? since + Seconds.look : 0
+            since = pictures.queue.isCalm && !pictures.isSyncing && !store.isSending && store.going == nil ? since + Seconds.look : 0
         }
     }
 }

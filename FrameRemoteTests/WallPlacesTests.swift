@@ -162,7 +162,7 @@ final class WallPlacesTests: XCTestCase {
         let phone = space(393, 852, top: 59, bottom: 34)
         var frame = try XCTUnwrap(Place.frame.panel)
         frame.height += Panel.line
-        XCTAssertEqual(WallPlaces.at(phone, .panel(frame)).panel, rect(12, 352, 369, 414))
+        XCTAssertEqual(WallPlaces.at(phone, .panel(frame)).panel, rect(12, 296, 369, 470))
         XCTAssertEqual(WallPlaces.at(phone, .panel(try XCTUnwrap(Place.connection.panel))).panel, rect(12, 376, 369, 390))
         let stored = WallPlaces.at(phone, .panel(.stored))
         XCTAssertEqual(stored.panel, rect(12, 506, 369, 260))
