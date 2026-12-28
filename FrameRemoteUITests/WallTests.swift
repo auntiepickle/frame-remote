@@ -108,6 +108,11 @@ final class WallTests: XCTestCase {
         XCTAssertTrue(turnOn.waitForExistence(timeout: 5))
         XCTAssertTrue(on.exists, "Next leaves the screen as it is")
         take("wall-off-next", app)
+        // It stands for some seconds only, and a slow machine needs as many for the picture.
+        if !turnOn.exists {
+            button("action.next", or: "Next", app).tap()
+            XCTAssertTrue(turnOn.waitForExistence(timeout: 5))
+        }
         turnOn.tap()
         waitUntil("the screen is on", 15) { !on.exists }
     }

@@ -6,6 +6,11 @@ name: Quick compile
 # comes after it. By hand only.
 on:
   workflow_dispatch:
+    inputs:
+      starts:
+        description: Only open the app again and again
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,15 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: unit
-          - part: wall
-            classes: WallTests StartTests
-          - part: collection
-            classes: CollectionTests FindTests
-          - part: frame
-            classes: FrameTests GamesTests
-          - part: starts
+        include: ${{ fromJSON(inputs.starts && '[{"part":"starts"}]' ||
+          '[{"part":"unit"},{"part":"wall","classes":"WallTests StartTests"},{"part":"collection","classes":"CollectionTests FindTests"},{"part":"frame","classes":"FrameTests GamesTests"},{"part":"starts"}]') }}
     steps:
       - uses: actions/checkout@v5
         with:
