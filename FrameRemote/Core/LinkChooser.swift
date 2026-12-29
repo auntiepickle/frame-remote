@@ -1,39 +1,30 @@
 import Foundation
 
-/// Which of the two addresses answers.
+/// Which of its addresses answers.
 enum LinkChooser {
     typealias Ask = @Sendable (FrameAddress) async throws -> FrameState
 
-    /// Asks the address that answered last, and the other one after a head start, or at once when the first one fails. The
+    /// Asks the address that answered last, and each of the others after a head start, or at once when one before it fails. The
     /// first answer of this frame wins.
     ///
     /// An answer that is not known to be from this frame (`isSame`) is returned only when no better one came: a frame that got
     /// a new name must stay within reach. So the caller asks `isSame` before the PIN goes there, and `ask` sends none.
     static func choose(_ record: FrameRecord, last: FrameAddress?, headStart: Duration = .milliseconds(700),
                        ask: @escaping Ask) async throws -> (FrameAddress, FrameState) {
-        var addresses = [record.home]
-        if let away = record.away, away != record.home { addresses.append(away) }
-        if addresses.count == 2, addresses[1] == last { addresses.reverse() }
-        let first = addresses[0]
-        let second: FrameAddress? = addresses.count == 2 ? addresses[1] : nil
+        let all = record.addresses, first = all.first { $0 == last } ?? record.home, others = all.filter { $0 != first }
 
         let result = await withTaskGroup(of: Event.self) { group -> Result<Found, FrameError> in
             var underWay = 1
-            var waiting = second
+            var waiting = others[...]
             var stranger: Found?
             var problem = FrameError.noAnswer
             group.addTask { await LinkChooser.outcome(first, ask) }
-            if second != nil {
-                group.addTask {
-                    try? await Task.sleep(for: headStart)
-                    return Event.headStartOver
-                }
-            }
+            if !others.isEmpty { group.addTask { await LinkChooser.wait(headStart) } }
 
             while underWay > 0, let event = await group.next() {
                 switch event {
                 case .headStartOver:
-                    break
+                    if waiting.count > 1 { group.addTask { await LinkChooser.wait(headStart) } }
                 case .answer(let found):
                     underWay -= 1
                     if isSame(found.state, as: record) {
@@ -49,9 +40,8 @@ enum LinkChooser {
                     underWay -= 1
                     problem = graver(problem, error)
                 }
-                // Whatever came, it was not the frame: the other address has its turn.
-                if let address = waiting {
-                    waiting = nil
+                // Whatever came, it was not the frame: the next address has its turn.
+                if let address = waiting.popFirst() {
                     underWay += 1
                     group.addTask { await LinkChooser.outcome(address, ask) }
                 }
@@ -89,6 +79,11 @@ enum LinkChooser {
         case headStartOver
         case answer(Found)
         case failure(FrameError)
+    }
+
+    private static func wait(_ headStart: Duration) async -> Event {
+        try? await Task.sleep(for: headStart)
+        return .headStartOver
     }
 
     private static func outcome(_ address: FrameAddress, _ ask: Ask) async -> Event {

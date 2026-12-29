@@ -202,8 +202,11 @@ final class ReadyTests: XCTestCase {
         waitUntil("one can try again", 60) { app.buttons["Try again"].exists }
         pause(1)
         take("ready-stuck", app)
+        // While still nothing comes: else the page may go by itself, with the button under the finger.
+        app.buttons["Try again"].tap()
+        waitUntil("it tries again", 10) { !app.buttons["Try again"].exists }
+        XCTAssertTrue(title(app).exists, "And has not given up")
         try frame.set(#"{"reset": true}"#)
-        if app.buttons["Try again"].exists { app.buttons["Try again"].tap() }
         waitForWall(app)
     }
 

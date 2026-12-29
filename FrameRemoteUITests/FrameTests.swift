@@ -61,7 +61,7 @@ final class FrameTests: XCTestCase {
     @MainActor
     func testNight() throws {
         // With 24 hours the wheel's 10 would be another one.
-        let app = start(["-AppleLocale", "en_US"])
+        let app = start(["-AppleLocale", "en_US", "-testEmpty"])
         let night = app.switches["night.switch"].firstMatch, from = app.buttons["night.from"]
         XCTAssertFalse(isOn(night))
         XCTAssertFalse(from.isEnabled)
@@ -86,9 +86,11 @@ final class FrameTests: XCTestCase {
         app.buttons["frame.more"].tap()
         let nights = app.buttons["night.Sunday to Thursday"]
         XCTAssertTrue(nights.waitForExistence(timeout: 10))
-        // What has just opened is deaf for a moment.
-        pause(1)
+        // What has just opened is deaf for a moment, and for no longer.
+        let deaf = app.descendants(matching: .any)["test.deaf"].firstMatch
+        waitUntil("the panel can be pressed", 5) { !deaf.exists }
         take("frame-more", app)
+        XCTAssertFalse(deaf.exists)
         nights.tap()
         waitUntil("not at the weekend", 15) { nights.isSelected && self.rules == ["* 22-23 * * 0-4", "* 0-6 * * 1-5"] }
 
@@ -197,6 +199,44 @@ final class FrameTests: XCTestCase {
         take("connection-forget", app)
         app.buttons.matching(NSPredicate(format: "label == 'Forget this frame' AND identifier != 'connection.forget'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Find it"].waitForExistence(timeout: 10), "As at the first start")
+    }
+
+    /// The one that hangs here answers first, and is left out.
+    @MainActor
+    func testAnotherFrame() {
+        let app = start(["-testFind", "localhost:8081", "-testNetwork", "localhost:8080"])
+        look(for: "Is this your frame?", app)
+        XCTAssertFalse(app.staticTexts["find.text"].firstMatch.label.contains("Sudden Shower"))
+        pause(2)
+        take("find-another", app)
+    }
+
+    @MainActor
+    func testNoOtherFrame() {
+        let app = start(["-testFind", "localhost:8081"])
+        look(for: "No other frame found", app)
+        XCTAssertTrue(app.buttons["Type its address"].exists)
+        pause(1)
+        take("find-no-other", app)
+    }
+
+    @MainActor
+    private func look(for title: String, _ app: XCUIApplication) {
+        app.buttons["frame.more"].tap()
+        let connection = app.buttons["frame.connection"], add = app.buttons["connection.add"]
+        XCTAssertTrue(connection.waitForExistence(timeout: 10))
+        // What has just opened is deaf for a moment.
+        pause(1)
+        connection.tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        pause(1)
+        if !add.isHittable { app.swipeUp() }
+        add.tap()
+        let page = app.staticTexts["find.title"].firstMatch
+        waitUntil("the page is there", 10) { page.exists && page.label == "Find another frame" }
+        pause(1)
+        app.buttons["Find it"].tap()
+        waitUntil(title, 25) { page.exists && page.label == title }
     }
 
     // MARK: Letters and windows

@@ -115,6 +115,14 @@ final class FindFlowTests: XCTestCase {
             failed.failed(error)
             pages.append(page(failed))
         }
+        var another = FindFlow()
+        another.isAnother = true
+        pages.append(page(another, isFirst: false))
+        another.look()
+        pages.append(page(another, isFirst: false))
+        another.failed(.noAnswer)
+        pages.append(page(another, isFirst: false))
+        XCTAssertEqual(pages.suffix(3).map { $0.title }, ["Find another frame", "Looking for another frame", "No other frame found"])
         var found = flow
         found.answered(try state(media: lake), at: usual)
         pages.append(page(found))
@@ -189,9 +197,23 @@ final class FindFlowTests: XCTestCase {
         XCTAssertEqual(record.home, usual)
         XCTAssertEqual(record.away, other, "The one that answered last stays")
 
+        XCTAssertEqual(found.same([known])?.id, known.id)
+
         let stranger = FoundFrame(try state(app: #", "name": "Hallway", "id": "f3""#), at: usual)
         XCTAssertNotEqual(stranger.record([known]).id, known.id, "The same name and address, but another frame")
 
+        // By its number: nothing that was known is lost.
+        let away = FrameAddress(host: "10.0.0.30")
+        let two = FrameRecord(name: "Hallway", home: usual, away: away, frameID: "f1", lastAddress: away)
+        let byNumber = FoundFrame(try state(app: #", "name": "Hallway", "id": "f1""#), at: other, usual: usual).record([two])
+        XCTAssertEqual(byNumber.addresses, [usual, other, away])
+        XCTAssertEqual(byNumber.lastAddress, other)
+        // And a typed one takes the place of the way from elsewhere.
+        let typed = FrameAddress(host: "10.0.0.40")
+        let new = FoundFrame(try state(app: #", "name": "Hallway", "id": "f1""#), at: typed).record([byNumber])
+        XCTAssertEqual(new.addresses, [usual, other, typed])
+
+        XCTAssertNil(stranger.same([known]))
         let old = FrameRecord(name: "Hallway", home: usual)
         XCTAssertEqual(FoundFrame(try state(app: #", "name": "Hallway""#), at: usual).record([old]).id, old.id)
         XCTAssertNotEqual(FoundFrame(try state(app: #", "name": "Hallway""#), at: other).record([old]).id, old.id)

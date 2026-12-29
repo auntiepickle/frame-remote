@@ -48,21 +48,24 @@ enum FindWords {
 
     /// `isFirst`: no frame is in use yet. `device`: "iPhone" or "iPad".
     static func page(_ flow: FindFlow, isFirst: Bool, device: String) -> FindPage {
-        let type = FindPage.Key(title: typeIt, act: .type)
+        let type = FindPage.Key(title: typeIt, act: .type), isAnother = flow.isAnother
         switch flow.step {
         case .begin:
             // iOS asks only once, and whoever adds another frame has answered long ago.
+            let what = isAnother ? "The new frame has to be plugged in." : "The frame has to be plugged in."
             let points = isFirst ? ["Your \(device) will ask to use your home network.", "Tap Allow."]
-                : ["The frame has to be plugged in.", "This \(device) has to be on the same Wi-Fi."]
-            return FindPage(title: "Find your frame", points: points, main: FindPage.Key(title: "Find it", act: .look))
+                : [what, "This \(device) has to be on the same Wi-Fi."]
+            return FindPage(title: isAnother ? "Find another frame" : "Find your frame", points: points,
+                            main: FindPage.Key(title: "Find it", act: .look))
         case .looking:
-            return FindPage(title: "Looking for your frame", text: flow.isSlow ? "Still looking…" : "On your home Wi-Fi", isWaiting: true,
-                            second: type)
+            return FindPage(title: isAnother ? "Looking for another frame" : "Looking for your frame",
+                            text: flow.isSlow ? "Still looking…" : "On your home Wi-Fi", isWaiting: true, second: type)
         case .found(let frame):
             return FindPage(title: "Is this your frame?", text: shown(frame), main: FindPage.Key(title: "Yes", act: .yes),
                             second: FindPage.Key(title: "No, type its address", act: .type))
         case .nowhere(let error):
-            return nowhere(error, device, type)
+            // Nothing about the known one, which may well be there.
+            return isAnother ? noOther(type) : nowhere(error, device, type)
         case .refused:
             return FindPage(title: "Allow Local Network", points: ["Tap Open Settings.", "Turn on Local Network.",
                                                                     "Come back here. The search goes on by itself."],
@@ -71,6 +74,12 @@ enum FindWords {
             return FindPage(title: typeIt, points: [twice, "It shows its address for 30 seconds."],
                             second: FindPage.Key(title: "Look again", act: .look))
         }
+    }
+
+    private static func noOther(_ type: FindPage.Key) -> FindPage {
+        FindPage(title: "No other frame found",
+                 points: ["The new one has to be plugged in.", "Just plugged in? Give it two minutes."],
+                 main: FindPage.Key(title: Words.tryAgain, act: .look), second: type)
     }
 
     private static func nowhere(_ error: FrameError, _ device: String, _ type: FindPage.Key) -> FindPage {

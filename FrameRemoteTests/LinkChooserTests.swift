@@ -55,6 +55,25 @@ final class LinkChooserTests: XCTestCase {
         XCTAssertEqual(address, away)
     }
 
+    /// Its name, its number at home, and the way from elsewhere: each has its turn.
+    func testThreeAddresses() async throws {
+        let hall = state("Hall"), number = FrameAddress(host: "10.0.0.5"), away = self.away, asked = Asked()
+        var record = hallRecord()
+        record.number = number
+        for (last, headStart) in [(number, Duration.seconds(600)), (home, .milliseconds(10))] {
+            let isSlow = last == home
+            let (address, _) = try await LinkChooser.choose(record, last: last, headStart: headStart) { address in
+                await asked.add(address)
+                if address == away { return hall }
+                if isSlow { return try await LinkChooserTests.never() }
+                throw FrameError.noAnswer
+            }
+            XCTAssertEqual(address, away)
+        }
+        let list = await asked.list
+        XCTAssertEqual(list, [number, home, away, home, number, away])
+    }
+
     func testTheReasonThatTellsMoreIsGiven() async {
         let home = self.home
         do {

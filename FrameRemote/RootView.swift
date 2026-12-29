@@ -29,6 +29,7 @@ struct RootView: View {
         .fullScreenCover(item: $model.sheet) { sheet in
             switch sheet {
             case .find: FindView()
+            case .findAnother: FindView(isAnother: true)
             case .pin: if let store = model.store { UnlockView(store: store) }
             case .sending, .note: EmptyView()       // not opened by anything yet
             }

@@ -33,6 +33,15 @@ final class ConnectionWordsTests: XCTestCase {
         XCTAssertEqual(ConnectionWords.ways(FrameRecord(name: "Hall", home: home, away: home), .fresh, home, nil).count, 1)
     }
 
+    /// The number that it has at home is no other way: it stands there while it is in use.
+    func testTheNumberAtHome() {
+        let number = FrameAddress(host: "10.0.0.5"), record = FrameRecord(name: "Hall", home: home, away: away, number: number)
+        let ways = ConnectionWords.ways(record, .fresh, number, nil)
+        XCTAssertEqual(ways.map { $0.address }, ["10.0.0.5", "10.0.0.7:8081"])
+        XCTAssertEqual(ways.map { $0.answer }, ["Answers", "Not in use"])
+        XCTAssertEqual(ConnectionWords.ways(record, .fresh, away, nil).map { $0.address }, ["eo2.local", "10.0.0.7:8081"])
+    }
+
     func testTheWebsite() {
         let record = FrameRecord(name: "Hall", home: home, away: away)
         XCTAssertEqual(ConnectionWords.website(record, away).absoluteString, "http://10.0.0.7:8081/app", "The address in use")

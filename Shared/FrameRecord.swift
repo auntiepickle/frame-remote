@@ -11,12 +11,21 @@ struct FrameRecord: Codable, Identifiable, Equatable, Sendable {
     var name: String
     var home: FrameAddress
     var away: FrameAddress?
+    /// Its number in the network at home, when it was found by that: the name in `home` stays, for a router may give out another number.
+    var number: FrameAddress?
     /// `app.id`, once the frame tells it.
     var frameID: String?
     /// The one that answered last: uploads go there.
     var lastAddress: FrameAddress?
     /// What hung before the last Hang, until "Put back"; [] = everything. Here, not in the kept files: iOS may clear those.
     var formerWall: [String]?
+
+    /// Every way to it, each once.
+    var addresses: [FrameAddress] {
+        var all = [home]
+        for address in [number, away].compactMap({ $0 }) where !all.contains(address) { all.append(address) }
+        return all
+    }
 }
 
 /// The frames this phone knows. The share sheet and Siri's actions read it, too.

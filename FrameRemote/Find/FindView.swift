@@ -4,14 +4,17 @@ import UIKit
 
 /// The way to a frame. It fills the window at the first start, and covers the wall when somebody adds or looks for another one.
 struct FindView: View {
+    /// One more, beside those that are known.
+    var isAnother = false
+
     var body: some View {
         // The stack is there for the Duo, whose column takes the buttons of a stack's bar and no others.
-        NavigationStack { FindSurface() }
+        NavigationStack { FindSurface(isAnother: isAnother) }
     }
 }
 
 private struct FindSurface: View {
-    @State private var work = FindWork()
+    @State private var work: FindWork
     @State private var measure: WallMeasure?
     /// What iOS keeps free at the lower edge, with the keyboard.
     @State private var lower: CGFloat = 0
@@ -25,6 +28,8 @@ private struct FindSurface: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
     @Environment(\.columnEdge) private var columnEdge
+
+    init(isAnother: Bool) { _work = State(initialValue: FindWork(isAnother: isAnother)) }
 
     var body: some View {
         whole

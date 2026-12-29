@@ -70,6 +70,21 @@ final class FindTests: XCTestCase {
         waitForWall(app)
     }
 
+    /// Nobody answers to the name, and the frame is somewhere in the network. The next start knows where.
+    @MainActor
+    func testFoundByItsNumber() {
+        let app = start(["-testFind", nowhere, "-testNetwork", "localhost:8081"])
+        app.buttons["Find it"].tap()
+        waitForFrame(app)
+        take("find-by-number", app)
+        app.buttons["Yes"].tap()
+        waitForWall(app)
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        waitForWall(app)
+    }
+
     @MainActor
     func testFirstStartWithAPIN() throws {
         try frame.set(#"{"pin": "4711"}"#)

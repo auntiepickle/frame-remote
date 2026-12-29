@@ -17,7 +17,7 @@ struct ConnectionPanel: View {
                 FrameLink(title: "Switch to “\(frame.name)”", value: frame.home.text) { model.use(frame, pin: nil, looksForPack: true) }
                     .accessibilityIdentifier("connection.switch")
             }
-            FrameLink(title: "Add another frame") { model.sheet = .find }.accessibilityIdentifier("connection.add")
+            FrameLink(title: "Add another frame") { model.sheet = .findAnother }.accessibilityIdentifier("connection.add")
             Button { isAsking = true } label: {
                 Text(ConnectionPanel.forgetTitle)
                     .font(Styles.button)

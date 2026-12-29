@@ -28,10 +28,15 @@ private struct Deaf: ViewModifier {
             .overlay {
                 if taps != heard {
                     Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
+                    #if DEBUG
+                    if TestArguments().countsEmpty { TestMark(id: "test.deaf", text: "deaf") }
+                    #endif
                 }
             }
             .task(id: taps) {
-                guard taps != heard, (try? await Task.sleep(for: .milliseconds(700))) != nil else { return }
+                guard taps != heard else { return }
+                // Also when iOS ends this early: one that is not waited for any more must not stay deaf for ever.
+                try? await Task.sleep(for: .milliseconds(700))
                 heard = taps
             }
     }

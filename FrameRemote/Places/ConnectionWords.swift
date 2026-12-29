@@ -14,7 +14,8 @@ enum ConnectionWords {
         func way(_ title: String, _ address: FrameAddress) -> Way {
             Way(title: title, address: address.text, answer: answer(address, link, current, roundTrip))
         }
-        var ways = [way("At home", record.home)]
+        // By its name or by its number, whichever is in use.
+        var ways = [way("At home", current != nil && current == record.number ? record.number ?? record.home : record.home)]
         if let away = record.away, away != record.home { ways.append(way("Away", away)) }
         return ways
     }

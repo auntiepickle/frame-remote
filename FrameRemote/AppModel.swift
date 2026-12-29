@@ -8,7 +8,7 @@ import Observation
 final class AppModel {
     /// What covers everything.
     enum Sheet: Hashable, Identifiable {
-        case pin, find, sending([URL]), note
+        case pin, find, findAnother, sending([URL]), note
         var id: Self { self }
     }
 

@@ -324,9 +324,7 @@ final class FrameStore {
             // One that has been a stranger before is no surprise.
             if !isProven || LinkChooser.isSame(state, as: record) { return (address, state) }
         }
-        var apis = [record.home: makeAPI(record.home, nil)]
-        if let away = record.away { apis[away] = makeAPI(away, nil) }
-        let all = apis
+        let all = Dictionary(uniqueKeysWithValues: record.addresses.map { ($0, makeAPI($0, nil)) })
         return try await LinkChooser.choose(record, last: record.lastAddress) { address in
             guard let api = all[address] else { throw FrameError.noAnswer }
             return try await api.state()
@@ -373,7 +371,7 @@ final class FrameStore {
         guard link == .fresh, !wasFresh else { return }
         onFresh?()
         if listsAt == nil { Task { await refreshLists() } }
-        if !hasOfferedAway, let away = record.away, address == record.home {
+        if !hasOfferedAway, let away = record.away, address != away {
             hasOfferedAway = true
             Task { try? await accept(away) }
         }

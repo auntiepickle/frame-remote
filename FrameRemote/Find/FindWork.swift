@@ -4,6 +4,9 @@ import Observation
 
 /// Asks for the frame, and does what `FindFlow` wants. A question that stays without an answer is not waited for: on a weak link it may
 /// be lost, and the next one goes through. Time only counts while the app is in front.
+///
+/// Beside its name everything is asked that is known already. When the name does not answer soon, the phone's own network is looked
+/// through: a frame that can be reached is not to be missing because of a lost question for its name.
 @MainActor @Observable
 final class FindWork {
     /// Every frame has this name at first.
@@ -11,8 +14,14 @@ final class FindWork {
 
     enum Seconds {
         static let step = 0.2
-        /// Then it is not there.
+        /// Then it is not there; but the network is looked through to its end.
         static let limit = 8.0
+        /// So long only the name and what is known are asked.
+        static let alone = 1.6
+        /// So long the network may take. With `alone` that is 20 s.
+        static let network = 18.4
+        /// Something in it has taken the connection, and has so long to say that it is a frame.
+        static let candidate = 5.0
         static let slow = 5.0
         /// After a question that came to nothing.
         static let rest = 1.0
@@ -32,16 +41,24 @@ final class FindWork {
     @ObservationIgnored var isInFront = true
 
     @ObservationIgnored private let first: FrameAddress
+    @ObservationIgnored private let known: @MainActor () -> [FrameRecord]
+    @ObservationIgnored private let network: HomeNetwork
     @ObservationIgnored private let makeAPI: FrameStore.MakeAPI
     @ObservationIgnored private let pause: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private var state: FrameState?
     @ObservationIgnored private var files: [(data: Data, name: String, part: PictureFolder.Part)] = []
 
-    init(first: FrameAddress? = nil, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) },
+    /// `isAnother`: a new one is looked for, beside those that this phone has. `known`: these, the one in use first.
+    init(isAnother: Bool = false, first: FrameAddress? = nil,
+         known: @escaping @MainActor () -> [FrameRecord] = { FindWork.frames(FrameBook()) },
+         network: HomeNetwork? = nil, makeAPI: @escaping FrameStore.MakeAPI = { FrameClient(address: $0, pin: $1) },
          pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.first = first ?? FindWork.start
+        self.known = known
+        self.network = network ?? FindWork.home
         self.makeAPI = makeAPI
         self.pause = pause
+        flow.isAnother = isAnother
     }
 
     private static var start: FrameAddress {
@@ -50,6 +67,27 @@ final class FindWork {
         #else
         return usual
         #endif
+    }
+
+    private static var home: HomeNetwork {
+        #if DEBUG
+        let arguments = TestArguments()
+        if let only = arguments.network { return HomeNetwork(addresses: { [only] }, knock: HomeNetwork.wifi.knock) }
+        // The network of the machine that runs the tests is nobody's home.
+        if arguments.find != nil || arguments.host != nil { return .none }
+        #endif
+        return .wifi
+    }
+
+    static func frames(_ book: FrameBook) -> [FrameRecord] {
+        let current = book.current?.id, frames = book.frames
+        return frames.filter { $0.id == current } + frames.filter { $0.id != current }
+    }
+
+    /// Where they may be, each address once, and of each frame the last one first.
+    static func addresses(_ frames: [FrameRecord]) -> [FrameAddress] {
+        let all = frames.flatMap { frame in [frame.lastAddress].compactMap { $0 } + frame.addresses }
+        return all.enumerated().filter { all.firstIndex(of: $0.element) == $0.offset }.map { $0.element }
     }
 
     /// For a task that starts anew with every `flow.search`: it ends as soon as there is another one.
@@ -65,70 +103,138 @@ final class FindWork {
 
     // MARK: The search
 
+    /// One address that is asked again and again.
+    private struct Target {
+        let address: FrameAddress
+        /// Until the next question.
+        var rest = 0.0
+        /// Nothing more is to be expected from it.
+        var isOut = false
+    }
+
     private func look(_ search: FindFlow.Search) async {
-        let address = search.address ?? first
-        let isRefused = flow.step == .refused
-        /// In seconds: since the start, since the app is in front again, and until the next question.
-        var past = 0.0, since = 0.0, rest = isRefused ? Seconds.refused : 0
+        let isTyped = search.address != nil, isRefused = flow.step == .refused
+        /// In seconds: since the start, and since the app is in front again.
+        var past = 0.0, since = 0.0
+        /// How long it goes on at least.
+        var limit = Seconds.limit
         var wasAway = false
         var last = FrameError.noAnswer
+        // The name, or what was typed, stands first. While iOS says no, that one will do.
+        var targets = [Target(address: search.address ?? first, rest: isRefused ? Seconds.refused : 0)]
+        // Whoever types an address means it, whichever frame is there.
+        let frames = known(), leavesOut = flow.isAnother && !isTyped
+        if !isTyped, !isRefused, !leavesOut { FindWork.add(FindWork.addresses(frames), to: &targets) }
         var questions: [Question] = []
-        defer { questions.forEach { $0.stop() } }
+        var scan: NetworkScan?
+        var scanEnd = 0.0
+        /// The network need not be looked through: the frame is there, or iOS does not allow it yet.
+        var isThere = false, isDoubtful = false
+        defer {
+            questions.forEach { $0.stop() }
+            scan?.stop()
+        }
 
         while !Task.isCancelled {
             if !isInFront {
-                wasAway = true
+                if !wasAway {
+                    // Nothing goes on behind other apps. What has answered stays.
+                    wasAway = true
+                    scan?.stop()
+                    scan = nil
+                    scanEnd = 0
+                    questions.forEach { $0.stop() }
+                }
             } else {
                 if wasAway {
                     // Whatever was asked before iOS's question, or before the way to its settings, is asked again.
                     wasAway = false
                     since = 0
-                    rest = 0
-                    questions.removeAll { question in
-                        if question.answer?.state != nil { return false }
-                        question.stop()
-                        return true
-                    }
+                    isDoubtful = false
+                    questions.removeAll { $0.answer?.state == nil }
+                    for at in targets.indices { targets[at].rest = 0 }
                 }
-                if let state = questions.compactMap({ $0.answer?.state }).first {
+                for address in scan?.takeOpen() ?? [] {
+                    FindWork.add([address], to: &targets)
+                    limit = max(limit, past + Seconds.candidate)
+                }
+                for (at, target) in targets.enumerated() where !target.isOut {
+                    let states = questions.filter { $0.address == target.address }.compactMap { $0.answer?.state }
+                    guard let state = states.first else { continue }
+                    if leavesOut, FoundFrame(state, at: target.address).same(frames) != nil {
+                        // iOS lets the app through, and this is one that the phone has already: there may be others.
+                        if isRefused {
+                            flow.goOn()
+                            return
+                        }
+                        targets[at].isOut = true
+                        if at == 0 { isDoubtful = false }
+                        continue
+                    }
                     self.state = state
-                    flow.answered(state, at: address)
+                    let name = targets[0].address
+                    flow.answered(state, at: target.address, usual: target.address == name ? nil : name)
                     return
                 }
-                let errors = questions.compactMap { $0.answer?.error }
+
+                let failed = questions.compactMap { question in question.answer?.error.map { (address: question.address, error: $0) } }
                 questions.removeAll { $0.answer != nil }
-                for error in errors {
-                    rest = isRefused ? Seconds.refused : min(rest, Seconds.rest)
+                for (address, error) in failed {
+                    guard let at = targets.firstIndex(where: { $0.address == address }) else { continue }
+                    targets[at].rest = isRefused ? Seconds.refused : min(targets[at].rest, Seconds.rest)
+                    let isLast = isOver(error, since)
+                    // Only what the name says is told: of the others nobody knows whether they are the frame's at all.
+                    if at > 0 {
+                        if isLast, error != .networkRefused { targets[at].isOut = true }
+                        continue
+                    }
+                    isDoubtful = error == .networkRefused
                     if isRefused {
                         if error != .networkRefused {
                             flow.goOn()
                             return
                         }
-                    } else if isOver(error, since) {
+                    } else if isLast, isTyped || error == .networkRefused {
                         flow.failed(error)
                         return
                     } else if error != .networkRefused {
                         last = error
+                        targets[at].isOut = isLast
+                        // One that has to wait does not say which one it is.
+                        if leavesOut { continue }
+                        if case .starting = error { isThere = true }
+                        if error == .busy { isThere = true }
                     }
                 }
-                // While iOS says no, one at a time will do.
-                if rest <= 0, !isRefused || questions.isEmpty {
-                    questions.append(Question(makeAPI(address, nil)))
-                    rest = Seconds.again
+
+                if !isTyped, !isRefused, !isThere, !isDoubtful, scan == nil, scanEnd == 0, since >= Seconds.alone || targets[0].isOut {
+                    let others = network.addresses().filter { address in !targets.contains { $0.address == address } }
+                    if !others.isEmpty { scan = NetworkScan(others, network) }
+                    scanEnd = past + Seconds.network
                 }
-                if !isRefused {
-                    if past >= Seconds.limit {
-                        flow.failed(last)
-                        return
+                let isScanning = scan != nil && scan?.isOver == false && past < scanEnd
+                if !isRefused, !isScanning, past >= limit || targets.allSatisfy({ $0.isOut }) {
+                    flow.failed(last)
+                    return
+                }
+
+                for at in targets.indices where !targets[at].isOut {
+                    if targets[at].rest <= 0, !isRefused || questions.isEmpty {
+                        questions.append(Question(targets[at].address, makeAPI(targets[at].address, nil)))
+                        targets[at].rest = Seconds.again
                     }
-                    if past >= Seconds.slow, !flow.isSlow { flow.isSlow = true }
+                    if !isRefused || questions.isEmpty { targets[at].rest -= Seconds.step }
                 }
+                if !isRefused, past >= Seconds.slow, !flow.isSlow { flow.isSlow = true }
                 past += Seconds.step
                 since += Seconds.step
-                if !isRefused || questions.isEmpty { rest -= Seconds.step }
             }
             do { try await pause(.seconds(Seconds.step)) } catch { return }
         }
+    }
+
+    private static func add(_ addresses: [FrameAddress], to targets: inout [Target]) {
+        for address in addresses where !targets.contains(where: { $0.address == address }) { targets.append(Target(address: address)) }
     }
 
     /// Nothing is won by asking again.
@@ -185,10 +291,12 @@ private final class Question {
         var error: FrameError? = nil
     }
 
+    let address: FrameAddress
     private(set) var answer: Answer?
     private var task: Task<Void, Never>?
 
-    init(_ api: any FrameAPI) {
+    init(_ address: FrameAddress, _ api: any FrameAPI) {
+        self.address = address
         task = Task { [weak self] in
             let answer = await Question.ask(api)
             self?.answer = answer

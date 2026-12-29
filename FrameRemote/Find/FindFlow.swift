@@ -5,6 +5,8 @@ struct FoundFrame: Equatable {
     enum Shows: Equatable { case piece(String), note, music, nothing, dark, starting }
 
     var address: FrameAddress
+    /// The name that was asked as well and did not answer: this one was found by its number.
+    var usual: FrameAddress?
     /// `app.id`; nil from an older frame.
     var id: String?
     /// "": nobody has given it one.
@@ -17,8 +19,9 @@ struct FoundFrame: Equatable {
     /// It gives the picture of its wall in the size that this page needs, and without a PIN.
     var isSharp = false
 
-    init(_ state: FrameState, at address: FrameAddress) {
+    init(_ state: FrameState, at address: FrameAddress, usual: FrameAddress? = nil) {
         self.address = address
+        self.usual = usual
         id = state.app?.id
         name = state.app?.name ?? ""
         hasPIN = state.app?.pinSet == true
@@ -39,17 +42,33 @@ struct FoundFrame: Equatable {
         }
     }
 
+    /// Which of the known ones it is; nil: none of them. Where it was found says nothing: a router gives numbers to others, too.
+    func same(_ known: [FrameRecord]) -> FrameRecord? {
+        known.first { $0.frameID != nil && $0.frameID == id } ?? known.first { old in
+            // An older frame has no id. The same name at the same address will do.
+            (old.frameID == nil || id == nil) && old.name == called && old.addresses.contains(address)
+        }
+    }
+
+    private var called: String { name.isEmpty ? FrameRecord.unnamed : name }
+
     /// The record to use from now on. A frame that is known already keeps its own, and with it the PIN and all that the phone has kept.
     func record(_ known: [FrameRecord]) -> FrameRecord {
-        let new = name.isEmpty ? FrameRecord.unnamed : name
-        let same = known.first { $0.frameID != nil && $0.frameID == id } ?? known.first { old in
-            // An older frame has no id. The same name at the same address will do.
-            (old.frameID == nil || id == nil) && old.name == new && (old.home == address || old.away == address)
+        let new = called
+        guard var record = same(known) else {
+            // Not where that name leads to another one already.
+            guard let usual, !known.contains(where: { $0.addresses.contains(usual) }) else { return FrameRecord(name: new, home: address) }
+            // The name may answer the next time, and the number may be another one some day.
+            return FrameRecord(name: new, home: usual, number: address, lastAddress: address)
         }
-        guard var record = same else { return FrameRecord(name: new, home: address) }
-        if record.home != address, record.away != address {
+        if usual != nil {
+            // What was known stays: the name, and the way from elsewhere.
+            if record.home != address, record.away != address { record.number = address }
+            record.lastAddress = address
+        } else if !record.addresses.contains(address) {
             // Of the two addresses the one stays that answered last.
-            if record.lastAddress == record.home { record.away = address } else { record.home = address }
+            let isHome = record.lastAddress == record.home || (record.number != nil && record.lastAddress == record.number)
+            if isHome { record.away = address } else { record.home = address }
         }
         return record
     }
@@ -70,6 +89,8 @@ struct FindFlow: Equatable {
         var count: Int
     }
 
+    /// Somebody wants one more: those that are known are not what is looked for.
+    var isAnother = false
     private(set) var step = Step.begin
     private(set) var search: Search?
     private(set) var trouble: Trouble?
@@ -110,9 +131,9 @@ struct FindFlow: Equatable {
         ask(address)
     }
 
-    mutating func answered(_ state: FrameState, at address: FrameAddress) {
+    mutating func answered(_ state: FrameState, at address: FrameAddress, usual: FrameAddress? = nil) {
         guard search != nil else { return }
-        step = .found(FoundFrame(state, at: address))
+        step = .found(FoundFrame(state, at: address, usual: usual))
         search = nil
     }
 
