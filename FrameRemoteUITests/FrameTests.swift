@@ -87,10 +87,10 @@ final class FrameTests: XCTestCase {
         let nights = app.buttons["night.Sunday to Thursday"]
         XCTAssertTrue(nights.waitForExistence(timeout: 10))
         // What has just opened is deaf for a moment, and for no longer.
-        let deaf = app.descendants(matching: .any)["test.deaf"].firstMatch
-        waitUntil("the panel can be pressed", 5) { !deaf.exists }
+        let mark = app.descendants(matching: .any)["test.deaf"].firstMatch
+        waitUntil("the panel was deaf once and can be pressed", 5) { mark.exists && mark.label == "hears 1" }
         take("frame-more", app)
-        XCTAssertFalse(deaf.exists)
+        XCTAssertEqual(mark.label, "hears 1")
         nights.tap()
         waitUntil("not at the weekend", 15) { nights.isSelected && self.rules == ["* 22-23 * * 0-4", "* 0-6 * * 1-5"] }
 
@@ -203,10 +203,15 @@ final class FrameTests: XCTestCase {
 
     /// The one that hangs here answers first, and is left out.
     @MainActor
-    func testAnotherFrame() {
+    func testAnotherFrame() throws {
+        // It sends no id, and is another one by its name.
+        let second = PretendFrame(port: 8080)
+        try second.set(#"{"reset": true}"#)
+        try second.ask("POST", "/settings.json", #"{"name": "Kitchen"}"#)
+        defer { _ = try? second.set(#"{"reset": true}"#) }
         let app = start(["-testFind", "localhost:8081", "-testNetwork", "localhost:8080"])
         look(for: "Is this your frame?", app)
-        XCTAssertFalse(app.staticTexts["find.text"].firstMatch.label.contains("Sudden Shower"))
+        XCTAssertTrue(app.staticTexts["find.text"].firstMatch.label.hasPrefix("Kitchen"))
         pause(2)
         take("find-another", app)
     }

@@ -83,7 +83,7 @@ private actor Knocks {
     private let deaf: Set<FrameAddress>
     private let closed: Set<FrameAddress>
     /// Nobody answers before the test is over.
-    private let holds: Bool
+    private var holds: Bool
 
     init(deaf: Set<FrameAddress> = [], closed: Set<FrameAddress> = [], holds: Bool = false) {
         self.deaf = deaf
@@ -101,6 +101,9 @@ private actor Knocks {
         if deaf.contains(address), count[address] == 1 { return .silent }
         return open.contains(address) ? .open : .silent
     }
+
+    /// From now on they answer.
+    func letGo() { holds = false }
 
     var isStill: Bool { now == 0 }
 }
@@ -248,6 +251,7 @@ final class FindWorkTests: XCTestCase {
         XCTAssertEqual(record.number, number(77))
         XCTAssertEqual(record.lastAddress, number(77), "The next time it is asked first")
         XCTAssertNil(record.away)
+        XCTAssertEqual(record.frameID, "f1")
     }
 
     func testTheNetworkIsLeftAloneWhenTheNameAnswers() async throws {
@@ -263,8 +267,8 @@ final class FindWorkTests: XCTestCase {
     }
 
     func testAKnownFrameIsAskedWhereItWas() async throws {
-        let there = Other(), knocks = Knocks(), work = makeWork([number(9): there], known: [FrameRecord(name: "Hall", home: called, number: number(9))],
-                                                                 knocks: knocks)
+        let there = Other(), knocks = Knocks(), here = FrameRecord(name: "Hall", home: called, number: number(9))
+        let work = makeWork([number(9): there], known: [here], knocks: knocks)
         there.mood = .answers(try state())
         work.flow.look()
         await work.run()
@@ -326,8 +330,35 @@ final class FindWorkTests: XCTestCase {
         there.mood = .answers(try state())
         work.flow.look()
         await work.run()
-        XCTAssertTrue(isFound(work))
+        guard case .found(let frame) = work.flow.step else { return XCTFail("It is found") }
         XCTAssertEqual(other.questions, 1)
+        XCTAssertEqual(frame.record([]).addresses, [number(8)], "That name is not the frame's")
+    }
+
+    /// Two that nobody has given a name. The one that was taken is never mistaken for the other one, which has the usual name.
+    func testTwoUnnamedFrames() async throws {
+        let there = Other(), work = makeWork([number(8): there])
+        let first = try state(#", "id": "f1""#), second = try state(#", "id": "f2""#)
+        there.mood = .answers(second)
+        work.flow.look()
+        await work.run()
+        guard case .found(let frame) = work.flow.step else { return XCTFail("It is found") }
+        let record = frame.record([]), usual = called
+        XCTAssertEqual(record.home, usual, "Nobody has answered to it")
+        XCTAssertEqual(record.frameID, "f2")
+        // Now it does, and it is the other one.
+        let chosen = try await LinkChooser.choose(record, last: usual) { $0 == usual ? first : second }
+        XCTAssertEqual(chosen.0, number(8))
+        XCTAssertEqual(chosen.1.app?.id, "f2")
+        do {
+            _ = try await LinkChooser.choose(record, last: usual) { address in
+                if address == usual { return first }
+                throw FrameError.noAnswer
+            }
+            XCTFail("That is another frame")
+        } catch {
+            XCTAssertEqual(error as? FrameError, .notAFrame)
+        }
     }
 
     /// Nobody says anything: it ends in time, whatever the network does.
@@ -399,6 +430,46 @@ final class FindWorkTests: XCTestCase {
         XCTAssertEqual(there.questions, 0)
     }
 
+    /// The time counts from the return, whenever somebody has left: the network is looked through to its end.
+    func testAReturnBeginsAnew() async throws {
+        let answer = try state()
+        for left in [4.0, 7.0, 12.0] {
+            // The first time it takes long.
+            let there = Other(), knocks = Knocks(holds: true), work = makeWork([number(200): there], knocks: knocks)
+            let away = Int(left / FindWork.Seconds.step), back = away + 20
+            clock.steps = 0
+            clock.onStep = { step in
+                if step == away {
+                    XCTAssertEqual(work.flow.step, .looking, "\(left)")
+                    work.isInFront = false
+                    Task { await knocks.letGo() }
+                }
+                if step == back {
+                    XCTAssertEqual(work.flow.step, .looking, "\(left)")
+                    // It was plugged in meanwhile.
+                    there.mood = .answers(answer)
+                    work.isInFront = true
+                }
+            }
+            work.flow.look()
+            await work.run()
+            XCTAssertTrue(isFound(work), "\(left)")
+            XCTAssertGreaterThan(clock.steps, back + Int(FindWork.Seconds.alone / FindWork.Seconds.step) - 1, "First only the name again")
+        }
+    }
+
+    func testAReturnToNothing() async {
+        let work = makeWork([:], knocks: Knocks(holds: true)), back = 60
+        clock.onStep = { step in
+            if step == 35 { work.isInFront = false }
+            if step == back { work.isInFront = true }
+        }
+        work.flow.look()
+        await work.run()
+        XCTAssertEqual(work.flow.step, .nowhere(.noAnswer))
+        XCTAssertEqual(Double(clock.steps - back) * FindWork.Seconds.step, 20, accuracy: 0.8)
+    }
+
     // MARK: One more frame
 
     private func hall(_ id: String? = "f1") -> FrameRecord {
@@ -462,6 +533,46 @@ final class FindWorkTests: XCTestCase {
         await work.run()
         XCTAssertEqual(work.flow.step, .nowhere(.noAnswer))
         XCTAssertEqual(other.questions, 1)
+    }
+
+    /// The phone has it from a time when frames had no ids. Its name stays silent, and it is found again by its number.
+    func testAKnownFrameWithoutAnID() async throws {
+        let known = Other(), record = FrameRecord(name: "Hall", home: called)
+        // As it was then, and as it is now.
+        for app in [#", "name": "Hall""#, #", "name": "Hall", "id": "f1""#] {
+            let work = makeWork([number(9): known], known: [record], isAnother: true)
+            clock.steps = 0
+            known.mood = .answers(try state(app))
+            work.flow.look()
+            await work.run()
+            XCTAssertEqual(work.flow.step, .nowhere(.noAnswer), app)
+        }
+        // Nor one that has an id on the phone and sends none.
+        let work = makeWork([number(9): known], known: [hall()], isAnother: true)
+        clock.steps = 0
+        known.mood = .answers(try state(#", "name": "Hall""#))
+        work.flow.look()
+        await work.run()
+        XCTAssertEqual(work.flow.step, .nowhere(.noAnswer))
+    }
+
+    /// The known one tells its id at its own address, also after the new one has answered.
+    func testTheKnownFrameTellsItsID() async throws {
+        let known = Other(), new = Other(), record = FrameRecord(name: "Hall", home: number(9))
+        let work = makeWork([number(9): known, number(30): new], known: [record], isAnother: true)
+        new.mood = .answers(try state(#", "name": "Hall", "id": "f2""#))
+        let answer = try state(#", "name": "Hall", "id": "f1""#)
+        clock.onStep = { step in
+            if step == 20 {
+                XCTAssertEqual(work.flow.step, .looking, "Nobody knows yet which one that is")
+                known.mood = .answers(answer)
+            }
+        }
+        work.flow.look()
+        await work.run()
+        guard case .found(let frame) = work.flow.step else { return XCTFail("It is found") }
+        XCTAssertEqual(frame.id, "f2")
+        XCTAssertEqual(new.questions, 1)
     }
 
     /// Whoever types an address means it.

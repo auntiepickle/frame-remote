@@ -114,22 +114,30 @@ final class FindWork {
 
     private func look(_ search: FindFlow.Search) async {
         let isTyped = search.address != nil, isRefused = flow.step == .refused
-        /// In seconds: since the start, and since the app is in front again.
-        var past = 0.0, since = 0.0
+        /// In seconds, since the start or since the app is in front again.
+        var past = 0.0
         /// How long it goes on at least.
         var limit = Seconds.limit
         var wasAway = false
         var last = FrameError.noAnswer
-        // The name, or what was typed, stands first. While iOS says no, that one will do.
-        var targets = [Target(address: search.address ?? first, rest: isRefused ? Seconds.refused : 0)]
         // Whoever types an address means it, whichever frame is there.
-        let frames = known(), leavesOut = flow.isAnother && !isTyped
-        if !isTyped, !isRefused, !leavesOut { FindWork.add(FindWork.addresses(frames), to: &targets) }
+        let leavesOut = flow.isAnother && !isTyped, name = search.address ?? first
+        var frames = known()
+        // The name, or what was typed, stands first. While iOS says no, that one will do.
+        var start = [Target(address: name)]
+        if !isTyped, !isRefused {
+            // Those that are left out are asked only while the phone does not know their ids.
+            FindWork.add(FindWork.addresses(leavesOut ? frames.filter { $0.frameID == nil } : frames), to: &start)
+        }
+        var targets = start
+        if isRefused { targets[0].rest = Seconds.refused }
         var questions: [Question] = []
         var scan: NetworkScan?
         var scanEnd = 0.0
         /// The network need not be looked through: the frame is there, or iOS does not allow it yet.
         var isThere = false, isDoubtful = false
+        /// Something has answered to the name, whatever it is.
+        var hasNameSpoken = false
         defer {
             questions.forEach { $0.stop() }
             scan?.stop()
@@ -149,10 +157,16 @@ final class FindWork {
                 if wasAway {
                     // Whatever was asked before iOS's question, or before the way to its settings, is asked again.
                     wasAway = false
-                    since = 0
+                    past = 0
+                    limit = Seconds.limit
+                    last = .noAnswer
+                    isThere = false
                     isDoubtful = false
+                    hasNameSpoken = false
+                    flow.isSlow = false
                     questions.removeAll { $0.answer?.state == nil }
-                    for at in targets.indices { targets[at].rest = 0 }
+                    targets = start
+                    FindWork.add(questions.map { $0.address }, to: &targets)
                 }
                 for address in scan?.takeOpen() ?? [] {
                     FindWork.add([address], to: &targets)
@@ -161,34 +175,47 @@ final class FindWork {
                 for (at, target) in targets.enumerated() where !target.isOut {
                     let states = questions.filter { $0.address == target.address }.compactMap { $0.answer?.state }
                     guard let state = states.first else { continue }
-                    if leavesOut, FoundFrame(state, at: target.address).same(frames) != nil {
-                        // iOS lets the app through, and this is one that the phone has already: there may be others.
+                    if at == 0 {
+                        hasNameSpoken = true
+                        isDoubtful = false
+                    }
+                    if leavesOut {
+                        // iOS lets the app through, and this may be one that the phone has already.
                         if isRefused {
                             flow.goOn()
                             return
                         }
-                        targets[at].isOut = true
-                        if at == 0 { isDoubtful = false }
-                        continue
+                        let one = FoundFrame(state, at: target.address)
+                        one.teach(&frames)
+                        switch one.kind(frames) {
+                        case .known:
+                            targets[at].isOut = true
+                            continue
+                        case .unclear:
+                            // Until the known one has told its id. If it never does, this one is not offered.
+                            continue
+                        case .new:
+                            break
+                        }
                     }
                     self.state = state
-                    let name = targets[0].address
-                    flow.answered(state, at: target.address, usual: target.address == name ? nil : name)
+                    flow.answered(state, at: target.address, usual: hasNameSpoken ? nil : name, isByNumber: at > 0)
                     return
                 }
 
                 let failed = questions.compactMap { question in question.answer?.error.map { (address: question.address, error: $0) } }
-                questions.removeAll { $0.answer != nil }
+                questions.removeAll { $0.answer?.error != nil }
                 for (address, error) in failed {
                     guard let at = targets.firstIndex(where: { $0.address == address }) else { continue }
                     targets[at].rest = isRefused ? Seconds.refused : min(targets[at].rest, Seconds.rest)
-                    let isLast = isOver(error, since)
+                    let isLast = isOver(error, past)
                     // Only what the name says is told: of the others nobody knows whether they are the frame's at all.
                     if at > 0 {
                         if isLast, error != .networkRefused { targets[at].isOut = true }
                         continue
                     }
                     isDoubtful = error == .networkRefused
+                    if error != .networkRefused, error != .noAnswer { hasNameSpoken = true }
                     if isRefused {
                         if error != .networkRefused {
                             flow.goOn()
@@ -207,7 +234,7 @@ final class FindWork {
                     }
                 }
 
-                if !isTyped, !isRefused, !isThere, !isDoubtful, scan == nil, scanEnd == 0, since >= Seconds.alone || targets[0].isOut {
+                if !isTyped, !isRefused, !isThere, !isDoubtful, scan == nil, scanEnd == 0, past >= Seconds.alone || targets[0].isOut {
                     let others = network.addresses().filter { address in !targets.contains { $0.address == address } }
                     if !others.isEmpty { scan = NetworkScan(others, network) }
                     scanEnd = past + Seconds.network
@@ -219,6 +246,8 @@ final class FindWork {
                 }
 
                 for at in targets.indices where !targets[at].isOut {
+                    // It has answered already, and waits for the others.
+                    if questions.contains(where: { $0.address == targets[at].address && $0.answer?.state != nil }) { continue }
                     if targets[at].rest <= 0, !isRefused || questions.isEmpty {
                         questions.append(Question(targets[at].address, makeAPI(targets[at].address, nil)))
                         targets[at].rest = Seconds.again
@@ -227,7 +256,6 @@ final class FindWork {
                 }
                 if !isRefused, past >= Seconds.slow, !flow.isSlow { flow.isSlow = true }
                 past += Seconds.step
-                since += Seconds.step
             }
             do { try await pause(.seconds(Seconds.step)) } catch { return }
         }
@@ -238,10 +266,10 @@ final class FindWork {
     }
 
     /// Nothing is won by asking again.
-    private func isOver(_ error: FrameError, _ since: Double) -> Bool {
+    private func isOver(_ error: FrameError, _ past: Double) -> Bool {
         switch error {
         case .noAnswer, .starting, .busy: return false
-        case .networkRefused: return since >= Seconds.doubt
+        case .networkRefused: return past >= Seconds.doubt
         case .pinNeeded, .unknownName, .notAFrame, .refused, .unreadable: return true
         }
     }

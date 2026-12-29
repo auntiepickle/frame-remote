@@ -37,6 +37,15 @@ final class HomeNetworkTests: XCTestCase {
         XCTAssertFalse(last.contains("10.255.255.255"))
     }
 
+    /// As iOS lays them out. A mask may have no family, and end where only zeros follow.
+    func testNumbersOutOfTheirBytes() {
+        XCTAssertEqual(HomeNetwork.number([16, 2, 0, 0, 10, 0, 5, 40, 0, 0, 0, 0, 0, 0, 0, 0]), number(10, 0, 5, 40))
+        XCTAssertEqual(HomeNetwork.number([16, 0, 0, 0, 255, 255, 254, 0, 0, 0, 0, 0, 0, 0, 0, 0]), mask(23))
+        XCTAssertEqual(HomeNetwork.number([7, 0, 0, 0, 255, 255, 254]), mask(23))
+        XCTAssertEqual(HomeNetwork.number([5, 0, 0, 0, 255]), mask(8))
+        XCTAssertEqual(HomeNetwork.number([]), 0)
+    }
+
     func testNetworksThatAreNotLookedThrough() {
         XCTAssertEqual(hosts(number(192, 0, 2, 5), 24), [], "Not a private one")
         XCTAssertEqual(hosts(number(100, 64, 0, 5), 24), [], "A VPN or a provider")

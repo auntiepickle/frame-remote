@@ -15,6 +15,8 @@ extension View {
 private struct Deaf: ViewModifier {
     let taps: Int
     @State private var heard: Int
+    /// How often it has been deaf, and is no more. For the tests, which are too slow to see it.
+    @State private var times = 0
 
     init(taps: Int, isNew: Bool) {
         self.taps = taps
@@ -28,16 +30,19 @@ private struct Deaf: ViewModifier {
             .overlay {
                 if taps != heard {
                     Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
-                    #if DEBUG
-                    if TestArguments().countsEmpty { TestMark(id: "test.deaf", text: "deaf") }
-                    #endif
                 }
             }
+            #if DEBUG
+            .overlay(alignment: .topLeading) {
+                if TestArguments().countsEmpty { TestMark(id: "test.deaf", text: taps == heard ? "hears \(times)" : "deaf") }
+            }
+            #endif
             .task(id: taps) {
                 guard taps != heard else { return }
                 // Also when iOS ends this early: one that is not waited for any more must not stay deaf for ever.
                 try? await Task.sleep(for: .milliseconds(700))
                 heard = taps
+                times += 1
             }
     }
 }

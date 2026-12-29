@@ -59,17 +59,23 @@ struct HomeNetwork: Sendable {
         for one in sequence(first: list, next: { $0.pointee.ifa_next }) {
             let flags = Int32(bitPattern: one.pointee.ifa_flags), name = String(cString: one.pointee.ifa_name)
             guard name.hasPrefix("en"), flags & IFF_UP != 0, flags & IFF_RUNNING != 0, flags & (IFF_LOOPBACK | IFF_POINTOPOINT) == 0,
-                  let own = number(one.pointee.ifa_addr), let mask = number(one.pointee.ifa_netmask), isPrivate(own) else { continue }
-            found.append((name: name, number: own, mask: mask))
+                  let address = one.pointee.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET),
+                  let mask = one.pointee.ifa_netmask else { continue }
+            // By the address alone: the mask may come without a family.
+            let own = number(bytes(address))
+            if isPrivate(own) { found.append((name: name, number: own, mask: number(bytes(mask)))) }
         }
         // "en0" is the Wi-Fi.
         return found.min { $0.name < $1.name }.map { (number: $0.number, mask: $0.mask) }
     }
 
-    /// nil: none of IPv4.
-    private static func number(_ address: UnsafeMutablePointer<sockaddr>?) -> UInt32? {
-        guard let address, address.pointee.sa_family == sa_family_t(AF_INET) else { return nil }
-        return address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+    private static func bytes(_ address: UnsafeMutablePointer<sockaddr>) -> [UInt8] {
+        Array(UnsafeRawBufferPointer(start: address, count: Int(address.pointee.sa_len)))
+    }
+
+    /// Of a sockaddr_in: the four bytes after length, family and port. A mask may be cut off where only zeros follow.
+    static func number(_ bytes: [UInt8]) -> UInt32 {
+        (4..<8).reduce(0) { $0 << 8 | ($1 < bytes.count ? UInt32(bytes[$1]) : 0) }
     }
 
     // MARK: Is somebody there
@@ -124,9 +130,11 @@ struct HomeNetwork: Sendable {
 /// may get lost.
 @MainActor
 final class NetworkScan {
-    nonisolated static let width = 48
-    /// Of the first round and of the second. With 510 addresses that is 18 s at most.
-    nonisolated static let limits: [Duration] = [.milliseconds(700), .milliseconds(900)]
+    nonisolated static let width = 96
+    /// How long each is waited for, in the first round and in the second. On a link with round trips of half a second the first one is
+    /// enough to look for the address and to connect. The second one also when iOS has to ask twice: it does so after a second.
+    /// 510 addresses are six times `width`: 17.4 s at most.
+    nonisolated static let limits: [Duration] = [.milliseconds(1200), .milliseconds(1700)]
 
     /// Both rounds are over.
     private(set) var isOver = false

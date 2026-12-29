@@ -205,9 +205,13 @@ final class FindFlowTests: XCTestCase {
         // By its number: nothing that was known is lost.
         let away = FrameAddress(host: "10.0.0.30")
         let two = FrameRecord(name: "Hallway", home: usual, away: away, frameID: "f1", lastAddress: away)
-        let byNumber = FoundFrame(try state(app: #", "name": "Hallway", "id": "f1""#), at: other, usual: usual).record([two])
+        let again = try state(app: #", "name": "Hallway", "id": "f1""#)
+        let byNumber = FoundFrame(again, at: other, usual: usual, isByNumber: true).record([two])
         XCTAssertEqual(byNumber.addresses, [usual, other, away])
         XCTAssertEqual(byNumber.lastAddress, other)
+        // Also when something else has answered to the name.
+        let nameless = FoundFrame(again, at: other, isByNumber: true).record([two])
+        XCTAssertEqual(nameless.addresses, [usual, other, away])
         // And a typed one takes the place of the way from elsewhere.
         let typed = FrameAddress(host: "10.0.0.40")
         let new = FoundFrame(try state(app: #", "name": "Hallway", "id": "f1""#), at: typed).record([byNumber])
