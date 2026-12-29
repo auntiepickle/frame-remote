@@ -122,13 +122,13 @@ final class FindWorkTests: XCTestCase {
     }
 
     // Numbers for documentation (RFC 5737): nobody has them.
-    private let name = FrameAddress(host: "eo2.local")
+    private let called = FrameAddress(host: "eo2.local")
     private func number(_ last: Int) -> FrameAddress { FrameAddress(host: "192.0.2.\(last)") }
 
     /// The name answers as `other` does. `there`: what answers at which number; at each of them something takes the connection.
     private func makeWork(_ there: [FrameAddress: Other], known: [FrameRecord] = [], looks: [FrameAddress]? = nil,
                           knocks: Knocks = Knocks(), isAnother: Bool = false) -> FindWork {
-        let other = self.other, clock = self.clock, name = self.name, silent = Other(), open = Set(there.keys)
+        let other = self.other, clock = self.clock, name = self.called, silent = Other(), open = Set(there.keys)
         let all = looks ?? (1...254).map { number($0) }
         // The knocking runs in real time, beside the clock of the test.
         clock.waits = true
@@ -244,7 +244,7 @@ final class FindWorkTests: XCTestCase {
         XCTAssertLessThanOrEqual(most, NetworkScan.width)
 
         let record = frame.record([])
-        XCTAssertEqual(record.home, name, "The name is not lost")
+        XCTAssertEqual(record.home, called, "The name is not lost")
         XCTAssertEqual(record.number, number(77))
         XCTAssertEqual(record.lastAddress, number(77), "The next time it is asked first")
         XCTAssertNil(record.away)
@@ -256,14 +256,14 @@ final class FindWorkTests: XCTestCase {
         work.flow.look()
         await work.run()
         guard case .found(let frame) = work.flow.step else { return XCTFail("It is found") }
-        XCTAssertEqual(frame.address, name)
+        XCTAssertEqual(frame.address, called)
         XCTAssertNil(frame.usual)
         let count = await knocks.count
         XCTAssertEqual(count, [:])
     }
 
     func testAKnownFrameIsAskedWhereItWas() async throws {
-        let there = Other(), knocks = Knocks(), work = makeWork([number(9): there], known: [FrameRecord(name: "Hall", home: name, number: number(9))],
+        let there = Other(), knocks = Knocks(), work = makeWork([number(9): there], known: [FrameRecord(name: "Hall", home: called, number: number(9))],
                                                                  knocks: knocks)
         there.mood = .answers(try state())
         work.flow.look()
@@ -402,7 +402,7 @@ final class FindWorkTests: XCTestCase {
     // MARK: One more frame
 
     private func hall(_ id: String? = "f1") -> FrameRecord {
-        FrameRecord(name: "Hall", home: name, away: number(250), number: number(9), frameID: id, lastAddress: number(9))
+        FrameRecord(name: "Hall", home: called, away: number(250), number: number(9), frameID: id, lastAddress: number(9))
     }
 
     /// The known one answers to the name and at its number, and is not what is looked for.
