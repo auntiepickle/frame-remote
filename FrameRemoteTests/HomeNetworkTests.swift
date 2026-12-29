@@ -10,7 +10,7 @@ final class HomeNetworkTests: XCTestCase {
     func testAnOrdinaryNetwork() {
         let all = hosts(number(10, 0, 5, 40), 24)
         XCTAssertEqual(all.count, 253, "Without the network's own number, the one for everybody, and the phone")
-        XCTAssertEqual(Array(all.prefix(4)), ["10.0.5.39", "10.0.5.41", "10.0.5.38", "10.0.5.42"], "The nearest first")
+        XCTAssertEqual(Array(all.prefix(4)), ["10.0.5.41", "10.0.5.39", "10.0.5.42", "10.0.5.38"], "The nearest first")
         for host in ["10.0.5.0", "10.0.5.255", "10.0.5.40", "10.0.4.1"] { XCTAssertFalse(all.contains(host), host) }
         XCTAssertTrue(HomeNetwork.addresses(number(10, 0, 5, 40), mask(24)).allSatisfy { $0.port == 8080 })
         XCTAssertEqual(Set(all).count, all.count)
